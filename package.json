@@ -23,21 +23,25 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@inquirer/prompts": "8.4.1",
-    "@types/cross-spawn": "6.0.6",
+    "@inquirer/prompts": "8.8.1",
     "chalk": "5.6.2",
     "cli-table3": "0.6.5",
     "cross-spawn": "7.0.6",
     "npm-check-updates": "21.0.2",
-    "npq": "3.19.1",
+    "npq": "3.27.4",
     "ora": "9.3.0"
   },
   "devDependencies": {
+    "@types/cross-spawn": "6.0.6",
     "@types/node": "24.10.4",
-    "@vitest/coverage-v8": "4.1.4",
+    "@vitest/coverage-v8": "4.1.12",
     "tsup": "8.5.1",
     "typescript": "6.0.3",
-    "vitest": "4.1.4"
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "ip-address": "10.7.6",
+    "brace-expansion": "5.0.13"
   },
   "license": "MIT",
   "engines": {
