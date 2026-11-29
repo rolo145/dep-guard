@@ -1,3 +1,18 @@
+## [Unreleased]
+
+### Security
+
+- Updated `npq` 3.19.1 → 3.27.4 and resolved transitive advisories in its `sigstore` chain (`sigstore`, `@sigstore/verify`, `@sigstore/core`, `ip-address`, `brace-expansion`) — including issues that weakened sigstore provenance verification
+- Updated `@inquirer/prompts` 8.4.1 → 8.8.1
+- `@types/cross-spawn` moved to `devDependencies` (no longer installed for users)
+
+### CI
+
+- Test matrix now covers Node 24 and 26 on Linux, Windows and macOS
+- Added a production-dependency `npm audit` gate; actions pinned to commit SHAs
+
+---
+
 ## [1.1.2] - 2026-06-25
 
 ### Documentation
