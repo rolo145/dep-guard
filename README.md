@@ -216,7 +216,7 @@ The allowlist file (`dep-guard-allowlist.json`) maps package names to NPQ warnin
 
 ## Requirements
 
-- Node.js **>= 24**
+- Node.js **>= 24.15**
 - npm
 - Works on macOS, Linux, and Windows
 - **scfw** (Supply Chain Firewall) — **strongly recommended**
