@@ -24,20 +24,20 @@
   },
   "dependencies": {
     "@inquirer/prompts": "8.8.1",
-    "chalk": "5.6.2",
+    "chalk": "6.0.1",
     "cli-table3": "0.6.5",
     "cross-spawn": "7.0.6",
-    "npm-check-updates": "21.0.2",
+    "npm-check-updates": "23.1.1",
     "npq": "3.27.4",
-    "ora": "9.3.0"
+    "ora": "10.0.0"
   },
   "devDependencies": {
     "@types/cross-spawn": "6.0.6",
-    "@types/node": "24.10.4",
-    "@vitest/coverage-v8": "4.1.12",
-    "tsup": "8.5.1",
-    "typescript": "6.0.3",
-    "vitest": "4.1.12"
+    "@types/node": "24.19.2",
+    "@vitest/coverage-v8": "5.1.1",
+    "tsup": "9.0.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
   },
   "overrides": {
     "ip-address": "10.7.6",
@@ -45,7 +45,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.15.0"
   },
   "repository": {
     "type": "git",

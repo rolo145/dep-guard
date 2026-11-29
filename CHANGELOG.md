@@ -6,6 +6,12 @@
 - Updated `@inquirer/prompts` 8.4.1 → 8.8.1
 - `@types/cross-spawn` moved to `devDependencies` (no longer installed for users)
 
+### Changed
+
+- Runtime dependencies: `chalk` 5 → 6, `ora` 9 → 10, `npm-check-updates` 21 → 23
+- Minimum Node.js is now **24.15.0** (required by `npm-check-updates` 23)
+- Dev toolchain: TypeScript 6 → 7, vitest 4 → 5, tsup 8 → 9, `@types/node` 24.19
+
 ### CI
 
 - Test matrix now covers Node 24 and 26 on Linux, Windows and macOS
