@@ -14,6 +14,7 @@
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { runWithOutput } from "../../utils/command";
+import { ArgumentValidator } from "../../args/ArgumentValidator";
 
 export interface SCFWInstallResult {
   packageSpecs: string[];
@@ -72,6 +73,10 @@ export class SCFWRunner {
    * @returns Result object with success status
    */
   install(packageSpecs: string[], saveDev: boolean = false): SCFWInstallResult {
+    // Defense in depth: specs become command-line arguments (through cmd.exe on Windows),
+    // so refuse anything that isn't a plain npm package name with an exact version
+    packageSpecs.forEach((spec) => ArgumentValidator.validatePackageName(spec));
+
     const args = this.buildInstallArgs(packageSpecs, saveDev);
     const { success, output } = runWithOutput("scfw", args);
 
