@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SCFWRunner } from "../SCFWRunner";
 import { ExecutionContextFactory } from "../../../context/ExecutionContextFactory";
+import { InvalidFormatError } from "../../../args/errors";
 
 // Mock the command utility
 vi.mock("../../../utils/command", () => ({
@@ -37,6 +38,17 @@ describe("SCFWRunner", () => {
         "--before",
         "2024-01-01T00:00:00.000Z",
       ]);
+    });
+
+    it.each([
+      ['chalk@5.0.0" & calc & "'],
+      ["chalk@5.0.0%PATH%"],
+      ["chalk&calc@5.0.0"],
+      ["chalk@5.0.0\r\ncalc"],
+      ["--registry=http://evil.example"],
+    ])("rejects unsafe package spec %j without running scfw", (spec) => {
+      expect(() => runner.install(["lodash@4.17.21", spec])).toThrow(InvalidFormatError);
+      expect(runWithOutput).not.toHaveBeenCalled();
     });
 
     it("handles multiple packages", () => {

@@ -1,7 +1,9 @@
-## [Unreleased]
+## [1.2.0] - 2026-12-03
 
 ### Security
 
+- **Critical (Windows):** updated `cross-spawn` 7.0.6 → 7.1.2, fixing command injection through batch files such as `npm.cmd`, `npq.cmd` and `scfw.cmd` ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh)). Installed inside the 7-day safety buffer as a deliberate exception, after reviewing the source diff
+- Package specs are now validated again right before `npm install` / `scfw run npm install`, so nothing but a plain package name and exact version can reach the command line, whichever workflow produced it
 - Updated `npq` 3.19.1 → 3.27.4 and resolved transitive advisories in its `sigstore` chain (`sigstore`, `@sigstore/verify`, `@sigstore/core`, `ip-address`, `brace-expansion`) — including issues that weakened sigstore provenance verification
 - Updated `@inquirer/prompts` 8.4.1 → 8.8.1
 - `@types/cross-spawn` moved to `devDependencies` (no longer installed for users)
@@ -16,6 +18,8 @@
 
 - Test matrix now covers Node 24 and 26 on Linux, Windows and macOS
 - Added a production-dependency `npm audit` gate; actions pinned to commit SHAs
+
+[1.2.0]: https://github.com/rolo145/dep-guard/compare/v1.1.2...v1.2.0
 
 ---
 
