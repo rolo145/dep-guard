@@ -11,12 +11,22 @@ permissions:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # GitHub's hosted macOS runners are often unavailable ("capacity constraints"),
+    # which cancels the job after a long queue. Don't let that fail the whole run:
+    # a macOS failure still shows on the job, but Linux and Windows gate the result.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
 
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         node-version: [24, 26]
+        include:
+          # One macOS job is enough: it shares the POSIX code path with Linux,
+          # and fewer macOS jobs means less waiting for scarce runners
+          - os: macos-latest
+            node-version: 24
 
     steps:
       - name: Checkout repo
