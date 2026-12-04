@@ -1,3 +1,11 @@
+## [Unreleased]
+
+### CI
+
+- macOS moved out of the per-PR CI into a separate `CI (macOS)` workflow that runs weekly and on demand — GitHub's hosted macOS runners were repeatedly unavailable, and a job cancelled in the queue failed the whole run
+
+---
+
 ## [1.2.0] - 2026-12-03
 
 ### Security
