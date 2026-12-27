@@ -8,6 +8,7 @@
  */
 import type { PackageSelection } from "../ncu";
 import type { IExecutionContext } from "../context/IExecutionContext";
+import { logger } from "../logger";
 import { NPQRunner } from "./NPQRunner";
 import { NPQConfirmation } from "./NPQConfirmation";
 
@@ -46,14 +47,19 @@ export class NPQService {
   runSecurityCheck(packageSpec: string): boolean {
     this.confirmation.showCheckStarted(packageSpec);
 
-    // Use checkCapturingOutput so pass/fail is determined by parsed output lines
-    // rather than exit code (NPQ always exits 0 in --dry-run mode).
     // Print captured issue lines to the terminal to replicate the stdio:inherit behaviour.
-    const result = this.runner.checkCapturingOutput(packageSpec);
-    result.outputLines.forEach((line) => console.log("  " + line));
+    // A check that could not run counts as failed, so the user still decides per package.
+    let passed = false;
+    try {
+      const result = this.runner.checkCapturingOutput(packageSpec);
+      result.outputLines.forEach((line) => console.log("  " + line));
+      passed = result.passed;
+    } catch (err) {
+      logger.error(err instanceof Error ? err.message : String(err));
+    }
 
-    this.confirmation.displayResult(packageSpec, result.passed);
-    return result.passed;
+    this.confirmation.displayResult(packageSpec, passed);
+    return passed;
   }
 
   /**

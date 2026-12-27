@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Security
+
+- An NPQ check that fails to finish (crash, unresolvable version) is no longer reported as passed: `dep-guard npq --json` returns `passed: false` and `requiresUserDecision: true`, regardless of the allowlist, and interactive commands show it as failed before asking
+- Checks NPQ could not evaluate (`NOT EVALUATED:`) now count as issues that need a decision
+- Updated `npq` 3.27.4 → 3.27.9 and pinned patched `minimatch` (11.0.19) and `glob` (14.0.9) through `overrides`, resolving moderate advisories in this repository ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c)). npm ignores `overrides` of installed packages, so `npm audit` still reports them for users until `sigstore` and `cacache` update their dependencies
+
 ### CI
 
 - macOS moved out of the per-PR CI into a separate `CI (macOS)` workflow that runs weekly and on demand — GitHub's hosted macOS runners were repeatedly unavailable, and a job cancelled in the queue failed the whole run
