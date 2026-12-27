@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockRunnerInstance = {
   checkCapturingOutput: vi.fn(),
@@ -120,6 +120,35 @@ describe("NPQService", () => {
 
       expect(consoleSpy).not.toHaveBeenCalled();
       consoleSpy.mockRestore();
+    });
+  });
+
+  describe("when NPQ does not complete the check", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      mockRunnerInstance.checkCapturingOutput.mockImplementation(() => {
+        throw new Error("NPQ did not complete the check of pkg@1.0.0: no output");
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      mockRunnerInstance.checkCapturingOutput.mockReset();
+    });
+
+    it("shows the check as failed", () => {
+      expect(service.runSecurityCheck("pkg@1.0.0")).toBe(false);
+      expect(mockConfirmationInstance.displayResult).toHaveBeenCalledWith("pkg@1.0.0", false);
+    });
+
+    it("still asks the user, with NPQ marked as failed", async () => {
+      mockConfirmationInstance.confirm.mockResolvedValue(false);
+
+      const result = await service.validateAndConfirm("pkg", "1.0.0");
+
+      expect(mockConfirmationInstance.confirm).toHaveBeenCalledWith("pkg@1.0.0", false);
+      expect(result).toStrictEqual({ confirmed: false, npqPassed: false });
     });
   });
 
