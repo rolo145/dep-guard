@@ -5,7 +5,7 @@ dep-guard provides secure workflows for installing, updating, and adding npm dep
 
 > dep-guard is intentionally opinionated: it favors security and explicit decisions over speed and convenience.
 
-This is a **stable (1.2.0)** release. Commands and flags are considered stable across 1.x versions.
+This is a **stable (1.2.1)** release. Commands and flags are considered stable across 1.x versions.
 
 ---
 
@@ -147,7 +147,7 @@ Run an NPQ security check on a single package without installing it. If `@versio
 
 - `passed: true` — no issues found
 - `requiresUserDecision: false` — issues exist but all are in the allowlist; proceed automatically
-- `requiresUserDecision: true` — unrecognized issues; show to user before proceeding
+- `requiresUserDecision: true` — unrecognized issues, or NPQ could not finish the check; show to user before proceeding
 
 ---
 

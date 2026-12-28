@@ -1,6 +1,6 @@
 {
   "name": "@roland.botka/dep-guard",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "Roland Botka",
   "description": "Guardrail for safe npm dependency updates",
   "type": "module",
