@@ -1,14 +1,17 @@
-## [Unreleased]
+## [1.2.1] - 2026-12-28
 
 ### Security
 
 - An NPQ check that fails to finish (crash, unresolvable version) is no longer reported as passed: `dep-guard npq --json` returns `passed: false` and `requiresUserDecision: true`, regardless of the allowlist, and interactive commands show it as failed before asking
 - Checks NPQ could not evaluate (`NOT EVALUATED:`) now count as issues that need a decision
 - Updated `npq` 3.27.4 → 3.27.9 and pinned patched `minimatch` (11.0.19) and `glob` (14.0.9) through `overrides`, resolving moderate advisories in this repository ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c)). npm ignores `overrides` of installed packages, so `npm audit` still reports them for users until `sigstore` and `cacache` update their dependencies
+- Refreshed the lockfile for `http-cache-semantics` 4.3.0 ([GHSA-f27v-pv5m-c5g6](https://github.com/advisories/GHSA-f27v-pv5m-c5g6), high) and `semver` 7.8.6 ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), moderate)
 
 ### CI
 
 - macOS moved out of the per-PR CI into a separate `CI (macOS)` workflow that runs weekly and on demand — GitHub's hosted macOS runners were repeatedly unavailable, and a job cancelled in the queue failed the whole run
+
+[1.2.1]: https://github.com/rolo145/dep-guard/compare/v1.2.0...v1.2.1
 
 ---
 
