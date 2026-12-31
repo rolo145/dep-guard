@@ -5,9 +5,10 @@ import type { IExecutionContext } from "../../../context/IExecutionContext";
 // Mock the command utility
 vi.mock("../../../utils/command", () => ({
   tryRunCommand: vi.fn(),
+  runWithOutput: vi.fn(() => ({ success: true, output: "Dry-run: exiting without running command." })),
 }));
 
-import { tryRunCommand } from "../../../utils/command";
+import { runWithOutput, tryRunCommand } from "../../../utils/command";
 
 describe("BootstrapInstallRunner", () => {
   let mockContext: IExecutionContext;
@@ -59,6 +60,13 @@ describe("BootstrapInstallRunner", () => {
         "--before",
         mockContext.cutoffIso,
       ]);
+    });
+
+    it("installs nothing when scfw is not ready for it", () => {
+      vi.mocked(runWithOutput).mockReturnValueOnce({ success: true, output: "usage: scfw [options] COMMAND" });
+
+      expect(() => runner.run()).toThrow("nothing was installed");
+      expect(tryRunCommand).not.toHaveBeenCalled();
     });
 
     it("returns success: true when scfw command succeeds", () => {

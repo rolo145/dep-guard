@@ -24,6 +24,7 @@ export const EXIT_CODE_ERROR = 1;
  * @param exitCode - The exit code to use (default: EXIT_CODE_ERROR)
  */
 export function exitWithError(message: string, exitCode: number = EXIT_CODE_ERROR): never {
+  if (isStdoutReserved()) writeJson({ error: message.trim() });
   process.stderr.write(`${message}\n`);
   process.exit(exitCode);
 }
@@ -149,6 +150,5 @@ export function logCancellation(): void {
  */
 export function handleFatalError(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error);
-  if (isStdoutReserved()) writeJson({ error: message });
   exitWithError(`\nFatal error: ${message}`);
 }

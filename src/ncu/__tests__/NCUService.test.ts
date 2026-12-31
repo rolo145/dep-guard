@@ -12,7 +12,7 @@ const mockRunnerInstance = {
 const mockConfirmationInstance = {
   showQueryingUpdates: vi.fn(() => mockSpinner),
   showNoUpdates: vi.fn(),
-  showOtherSource: vi.fn(),
+  showLeftOut: vi.fn(),
   showPotentialUpdates: vi.fn(),
   showNoSafeUpdates: vi.fn(),
   showSafeUpdates: vi.fn(),
@@ -34,7 +34,7 @@ vi.mock("../NCUConfirmation", () => ({
   NCUConfirmation: class {
     showQueryingUpdates = mockConfirmationInstance.showQueryingUpdates;
     showNoUpdates = mockConfirmationInstance.showNoUpdates;
-    showOtherSource = mockConfirmationInstance.showOtherSource;
+    showLeftOut = mockConfirmationInstance.showLeftOut;
     showPotentialUpdates = mockConfirmationInstance.showPotentialUpdates;
     showNoSafeUpdates = mockConfirmationInstance.showNoSafeUpdates;
     showSafeUpdates = mockConfirmationInstance.showSafeUpdates;
@@ -116,13 +116,14 @@ describe("NCUService", () => {
       mockRunnerInstance.loadUpdates.mockResolvedValue({ foo: "2.0.0", lodash: "5.0.0" });
 
       expect(await service.loadUpdates()).toStrictEqual({ lodash: "5.0.0" });
-      expect(mockConfirmationInstance.showOtherSource).toHaveBeenCalledWith("foo", spec);
+      expect(mockConfirmationInstance.showLeftOut).toHaveBeenCalledWith("foo", spec);
     });
 
-    it("leaves out what is not a dependency, such as packageManager", async () => {
+    it("leaves out what is not a dependency, such as packageManager, and says so", async () => {
       mockRunnerInstance.loadUpdates.mockResolvedValue({ npm: "12.0.0", lodash: "5.0.0" });
 
       expect(await service.loadUpdates()).toStrictEqual({ lodash: "5.0.0" });
+      expect(mockConfirmationInstance.showLeftOut).toHaveBeenCalledWith("npm", undefined);
     });
   });
 

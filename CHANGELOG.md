@@ -2,14 +2,14 @@
 
 ### Security
 
-- An install that scfw blocks is no longer reported as successful: scfw 2.x and 3.x exit 0 after blocking a known malicious package, and dep-guard recognised only a declined warning. `install`, `add`, `update` and `scfw` now run it with `--error-on-block`, which **needs scfw 2.2.0 or newer**
+- An install that scfw blocks is no longer reported as successful: scfw 2.x and 3.x exit 0 after blocking a known malicious package, and dep-guard recognised only a declined warning. `install`, `add`, `update` and `scfw` now run it with `--error-on-block`, and first ask it for a dry run, so an scfw older than 2.2.0 or an npm it does not support stops the install instead of passing for one. **This needs scfw 2.2.0 or newer**
 - `update` leaves out npm aliases and git, file and URL dependencies and says so. It looked them up in the registry by their local name, which can belong to someone else, and offered to replace them with that package
 - The NPQ check runs the `npq` dep-guard ships with instead of the one on `PATH`, which a global install does not have
 
 ### Fixed
 
 - `--json` prints only the JSON on stdout; progress and the output of commands go to stderr. `update --dry-run --json` answers also when there is nothing to update, and `scfw --json` for a package it refuses
-- `update` no longer crashes on an outdated `packageManager` field or optional dependency; neither is offered
+- `update` no longer crashes on an outdated `packageManager` field or optional dependency; neither is offered, and the output says so
 
 ---
 

@@ -25,6 +25,7 @@ function setupGracefulShutdown(): void {
   setupGracefulShutdown();
 
   const rawArgs = process.argv.slice(2);
+  if (rawArgs.includes("--json")) reserveStdoutForJson();
 
   // Check for help/version flags first (before subcommand parsing)
   // This allows --help and --version to work without specifying a subcommand
@@ -56,7 +57,6 @@ function setupGracefulShutdown(): void {
   const parser = new ArgumentParser(args, subcommand);
 
   const options = parser.parseOrExit();
-  if (options.json) reserveStdoutForJson();
 
   // npq, quality, and update --dry-run don't shell out to scfw, so skip the check.
   const skipPrerequisiteCheck =

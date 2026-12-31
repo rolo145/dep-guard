@@ -6,7 +6,7 @@
  * @module install/bootstrap/BootstrapInstallRunner
  */
 import { tryRunCommand } from "../../utils/command";
-import { ERROR_ON_BLOCK } from "../scfw/blocking";
+import { ERROR_ON_BLOCK, requireWorkingScfw } from "../scfw/blocking";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
 export interface BootstrapInstallResult {
@@ -48,6 +48,8 @@ export class BootstrapInstallRunner {
    * @returns Result object with success status
    */
   private runScfw(): BootstrapInstallResult {
+    requireWorkingScfw();
+
     const success = tryRunCommand("scfw", [
       "run",
       ERROR_ON_BLOCK,
