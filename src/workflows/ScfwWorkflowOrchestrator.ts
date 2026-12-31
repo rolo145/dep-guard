@@ -13,6 +13,7 @@ import { ExecutionContextFactory } from "../context/ExecutionContextFactory";
 import { SCFWRunner } from "../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../install/npm/NpmInstallRunner";
 import { logger } from "../logger";
+import { writeJson } from "../utils/stdout";
 import chalk from "chalk";
 
 export interface ScfwWorkflowOptions {
@@ -48,13 +49,22 @@ export class ScfwWorkflowOrchestrator {
     this.options = options;
   }
 
+  private findSpecError(spec: string): string | null {
+    try {
+      const { name, version } = ArgumentValidator.validatePackageName(spec);
+      return version ? null : `"${spec}" must include a version (e.g., ${name}@1.2.3)`;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
   async execute(): Promise<ScfwWorkflowResult> {
     const { packageSpecs, useNpmFallback, days, scripts, json } = this.options;
 
     if (packageSpecs.length === 0) {
       if (json) {
         const output: ScfwJsonOutput = { success: false, packages: [], error: "No packages specified" };
-        process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+        writeJson(output);
       } else {
         logger.error("No packages specified");
         logger.info("Usage: dep-guard scfw <package@version> [package@version...]");
@@ -63,12 +73,11 @@ export class ScfwWorkflowOrchestrator {
     }
 
     for (const spec of packageSpecs) {
-      const parsed = ArgumentValidator.validatePackageName(spec);
-      if (!parsed.version) {
-        const error = `"${spec}" must include a version (e.g., ${parsed.name}@1.2.3)`;
+      const error = this.findSpecError(spec);
+      if (error) {
         if (json) {
           const output: ScfwJsonOutput = { success: false, packages: [], error };
-          process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+          writeJson(output);
         } else {
           logger.error(error);
           logger.info("Usage: dep-guard scfw <package@version> [package@version...]");
@@ -103,7 +112,7 @@ export class ScfwWorkflowOrchestrator {
         packages: packageSpecs,
         error: success ? null : (errorMessage ?? "Installation failed"),
       };
-      process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+      writeJson(output);
       return { exitCode: success ? 0 : 1 };
     }
 

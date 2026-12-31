@@ -106,6 +106,7 @@ Safe dependency updates with multiple guardrails.
 - Interactive update selection
 - Per-package NPQ validation
 - `--dry-run --json` mode outputs structured update list for automation
+- Aliases (`npm:`), git, file and URL dependencies are listed as skipped: update them by hand
 - User can cancel at any point (Ctrl+C)
 
 ---
@@ -220,7 +221,7 @@ The allowlist file (`dep-guard-allowlist.json`) maps package names to NPQ warnin
 - npm
 - Works on macOS, Linux, and Windows
 - **scfw** (Supply Chain Firewall) — **strongly recommended**
-  - Install via `pipx install scfw` (recommended) or `pip install scfw`
+  - Install via `pipx install scfw` (recommended) or `pip install scfw`; version 2.2.0 or newer
   - https://github.com/DataDog/supply-chain-firewall
   - If scfw is not available, use `--allow-npm-install` to fall back to npm
 
@@ -275,7 +276,7 @@ dep-guard <command> [options]
 | `-d, --days <n>` | `7` | all | Safety buffer in days. Versions published more recently than this are excluded. Increase for stricter safety, decrease if you need faster access to new releases. |
 | `--allow-npm-install` | off | `install`, `update` | Fall back to plain `npm install` when `scfw` is not available. Not recommended for production workflows — scfw is the preferred install path. |
 | `--dry-run` | off | `update` | Show available updates and their version bumps without installing anything. Combine with `--json` for structured output suitable for automation or AI agents. |
-| `--json` | off | `npq`, `scfw`, `quality`, `update --dry-run` | Output structured JSON instead of interactive output. Intended for automation, CI pipelines, and AI agent integrations. See each command section for the exact schema. |
+| `--json` | off | `npq`, `scfw`, `quality`, `update --dry-run` | Output structured JSON instead of interactive output. Intended for automation, CI pipelines, and AI agent integrations. See each command section for the exact schema. Only the JSON goes to stdout, everything else to stderr; a run that cannot start answers `{ "error": "…" }`. |
 | `-D, --save-dev` | off | `add` | Install the package as a dev dependency (`devDependencies`). |
 | `--lint <script>` | `lint` | `update`, `quality` | Name of the npm script to use for linting. If the script is not present in `package.json`, the lint check is skipped gracefully. |
 | `--typecheck <script>` | `typecheck` | `update`, `quality` | Name of the npm script to use for type checking. Skipped if the script is missing. |

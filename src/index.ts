@@ -7,6 +7,7 @@ import { QualityWorkflowOrchestrator } from "./workflows/QualityWorkflowOrchestr
 import { ScriptValidator } from "./quality/ScriptValidator";
 import { ArgumentParser, CLIHelper, PrerequisiteValidator, SubcommandParser } from "./args";
 import { ArgumentValidator } from "./args/ArgumentValidator";
+import { reserveStdoutForJson } from "./utils/stdout";
 import { EXIT_CODE_CANCELLED, exitWithError, handleFatalError } from "./errors";
 
 function setupGracefulShutdown(): void {
@@ -55,6 +56,7 @@ function setupGracefulShutdown(): void {
   const parser = new ArgumentParser(args, subcommand);
 
   const options = parser.parseOrExit();
+  if (options.json) reserveStdoutForJson();
 
   // npq, quality, and update --dry-run don't shell out to scfw, so skip the check.
   const skipPrerequisiteCheck =

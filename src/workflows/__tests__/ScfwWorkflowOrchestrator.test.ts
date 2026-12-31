@@ -142,6 +142,20 @@ describe("ScfwWorkflowOrchestrator", () => {
   });
 
   describe("execute() - JSON mode", () => {
+    it("answers with JSON for a package name it refuses", async () => {
+      const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+      const result = await new ScfwWorkflowOrchestrator({
+        packageSpecs: ["Foo@1.0.0"], useNpmFallback: false, days: 7, scripts: SCRIPTS, json: true,
+      }).execute();
+      const output = JSON.parse(write.mock.calls[0][0] as string);
+      write.mockRestore();
+
+      expect(result.exitCode).toBe(1);
+      expect(output).toMatchObject({ success: false, packages: [] });
+      expect(output.error).toBeTruthy();
+    });
+
     it("outputs valid JSON on successful SCFW install", async () => {
       mockSCFWRunner.install.mockReturnValue({
         packageSpecs: ["lodash@4.17.21"],

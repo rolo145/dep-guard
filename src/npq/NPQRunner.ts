@@ -9,6 +9,7 @@
  * @see https://github.com/lirantal/npq
  */
 import { runWithOutput } from "../utils/command";
+import { findBundledNpq } from "./bundledNpq";
 
 /** How many lines of NPQ's output to quote when it fails */
 const MAX_FAILURE_LINES = 5;
@@ -39,7 +40,7 @@ export class NPQRunner {
    * @throws If NPQ fails before finishing its report, so an unfinished check never counts as passed
    */
   checkCapturingOutput(packageSpec: string): NPQCheckResultWithOutput {
-    const { success, output } = runWithOutput("npq", ["install", packageSpec, "--dry-run"]);
+    const { success, output } = runWithOutput(process.execPath, [findBundledNpq(), "install", packageSpec, "--dry-run"]);
     const lines = output
       .split("\n")
       .map((l) => l.trim())

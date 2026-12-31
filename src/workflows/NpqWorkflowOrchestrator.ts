@@ -3,6 +3,7 @@ import { AllowlistReader } from "../allowlist/AllowlistReader";
 import { PackageResolverService } from "../ncu/PackageResolverService";
 import { ExecutionContextFactory } from "../context/ExecutionContextFactory";
 import { logger } from "../logger";
+import { writeJson } from "../utils/stdout";
 import chalk from "chalk";
 
 export interface NpqWorkflowOptions {
@@ -97,7 +98,7 @@ export class NpqWorkflowOrchestrator {
         issues: issueLines,
         allowlisted: allowlistResult.allowlisted,
       };
-      process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+      writeJson(output);
       return { exitCode: requiresUserDecision ? 1 : 0 };
     }
 
@@ -150,7 +151,7 @@ export class NpqWorkflowOrchestrator {
       issues: [message],
       allowlisted: [],
     };
-    process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+    writeJson(output);
   }
 
   private async resolveVersion(packageName: string, json: boolean): Promise<string | null> {

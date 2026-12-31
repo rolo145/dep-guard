@@ -30,6 +30,7 @@ describe("SCFWRunner", () => {
 
       expect(runWithOutput).toHaveBeenCalledWith("scfw", [
         "run",
+        "--error-on-block",
         "npm",
         "install",
         "chalk@5.0.0",
@@ -58,6 +59,7 @@ describe("SCFWRunner", () => {
 
       expect(runWithOutput).toHaveBeenCalledWith("scfw", [
         "run",
+        "--error-on-block",
         "npm",
         "install",
         "chalk@5.0.0",
@@ -90,6 +92,15 @@ describe("SCFWRunner", () => {
       expect(result.packageSpecs).toStrictEqual(["lodash@4.17.21"]);
     });
 
+    it.each([
+      ["a known malicious package", "The installation request was blocked. No changes have been made."],
+      ["an npm it does not support", "Upgrade to a supported version or rerun with --allow-unsupported to bypass verification"],
+    ])("returns success: false when scfw stops on %s with exit code 0", (_what, output) => {
+      vi.mocked(runWithOutput).mockReturnValue({ success: true, output });
+
+      expect(runner.install(["lodash@4.17.21"]).success).toBe(false);
+    });
+
     it("returns success: false when command exits non-zero", () => {
       vi.mocked(runWithOutput).mockReturnValue({ success: false, output: "some error" });
 
@@ -119,6 +130,7 @@ describe("SCFWRunner", () => {
 
       expect(runWithOutput).toHaveBeenCalledWith("scfw", [
         "run",
+        "--error-on-block",
         "npm",
         "install",
         "typescript@5.0.0",
@@ -137,6 +149,7 @@ describe("SCFWRunner", () => {
 
       expect(runWithOutput).toHaveBeenCalledWith("scfw", [
         "run",
+        "--error-on-block",
         "npm",
         "install",
         "typescript@5.0.0",
@@ -154,6 +167,7 @@ describe("SCFWRunner", () => {
 
       expect(runWithOutput).toHaveBeenCalledWith("scfw", [
         "run",
+        "--error-on-block",
         "npm",
         "install",
         "typescript@5.0.0",

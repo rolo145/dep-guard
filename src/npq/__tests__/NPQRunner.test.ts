@@ -5,6 +5,7 @@ vi.mock("../../utils/command", () => ({
 }));
 
 import { NPQRunner } from "../NPQRunner";
+import { findBundledNpq } from "../bundledNpq";
 import { runWithOutput } from "../../utils/command";
 
 describe("NPQRunner", () => {
@@ -21,7 +22,8 @@ describe("NPQRunner", () => {
 
       runner.checkCapturingOutput("lodash@4.17.21");
 
-      expect(runWithOutput).toHaveBeenCalledWith("npq", [
+      expect(runWithOutput).toHaveBeenCalledWith(process.execPath, [
+        findBundledNpq(),
         "install",
         "lodash@4.17.21",
         "--dry-run",
@@ -109,7 +111,8 @@ describe("NPQRunner", () => {
 
       runner.checkCapturingOutput("@vue/reactivity@3.0.0");
 
-      expect(runWithOutput).toHaveBeenCalledWith("npq", [
+      expect(runWithOutput).toHaveBeenCalledWith(process.execPath, [
+        findBundledNpq(),
         "install",
         "@vue/reactivity@3.0.0",
         "--dry-run",

@@ -52,6 +52,7 @@ describe("BootstrapInstallRunner", () => {
 
       expect(tryRunCommand).toHaveBeenCalledWith("scfw", [
         "run",
+        "--error-on-block",
         "npm",
         "install",
         "--ignore-scripts",

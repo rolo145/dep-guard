@@ -7,6 +7,7 @@
  * @module errors
  */
 import { logger } from "../logger";
+import { isStdoutReserved, writeJson } from "../utils/stdout";
 
 /** Standard exit code for user cancellation (SIGINT) */
 export const EXIT_CODE_CANCELLED = 130;
@@ -148,5 +149,6 @@ export function logCancellation(): void {
  */
 export function handleFatalError(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error);
+  if (isStdoutReserved()) writeJson({ error: message });
   exitWithError(`\nFatal error: ${message}`);
 }

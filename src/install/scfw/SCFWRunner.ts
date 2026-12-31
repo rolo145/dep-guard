@@ -14,6 +14,7 @@
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { runWithOutput } from "../../utils/command";
+import { ERROR_ON_BLOCK, saysNotInstalled } from "./blocking";
 import { ArgumentValidator } from "../../args/ArgumentValidator";
 
 export interface SCFWInstallResult {
@@ -49,6 +50,7 @@ export class SCFWRunner {
   private buildInstallArgs(packageSpecs: string[], saveDev: boolean = false): string[] {
     const args = [
       "run",
+      ERROR_ON_BLOCK,
       "npm",
       "install",
       ...packageSpecs,
@@ -80,10 +82,10 @@ export class SCFWRunner {
     const args = this.buildInstallArgs(packageSpecs, saveDev);
     const { success, output } = runWithOutput("scfw", args);
 
-    // scfw exits 0 even when it blocks an install — check output for the block indicator
-    const blocked = output.includes("installation request was aborted");
+    // Not only the exit code: some ways of not installing still end with 0
+    const blocked = saysNotInstalled(output);
 
-    if (output) process.stdout.write(output + "\n");
+    if (output) console.log(output);
 
     return {
       packageSpecs,

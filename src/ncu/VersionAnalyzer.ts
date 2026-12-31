@@ -44,6 +44,18 @@ export class VersionAnalyzer {
   }
 
   /**
+   * Checks if a dependency comes from the registry under its own name
+   *
+   * An alias ("npm:other@1.0.0"), a git, file or URL dependency only borrows the name: the registry's package of that
+   * name can belong to someone else.
+   *
+   * @param spec - What package.json says (e.g., "^1.2.3", "latest", "github:owner/repo#v1.0.0")
+   */
+  static isRegistrySpec(spec: string): boolean {
+    return !/[:/]/.test(spec);
+  }
+
+  /**
    * Checks if a version string is a stable release (major.minor.patch only)
    *
    * Excludes prerelease versions like:

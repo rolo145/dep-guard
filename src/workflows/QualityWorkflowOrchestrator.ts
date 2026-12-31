@@ -17,6 +17,7 @@ import { TypeCheckRunner } from "../quality/typecheck/TypeCheckRunner";
 import { TestRunner } from "../quality/test/TestRunner";
 import { BuildRunner } from "../quality/build/BuildRunner";
 import { logger } from "../logger";
+import { writeJson } from "../utils/stdout";
 import chalk from "chalk";
 
 export interface QualityWorkflowOptions {
@@ -124,7 +125,7 @@ export class QualityWorkflowOrchestrator {
           build: toEntry(results.build),
         },
       };
-      process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+      writeJson(output);
       return { exitCode: success ? 0 : 1 };
     }
 

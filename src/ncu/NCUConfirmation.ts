@@ -31,6 +31,13 @@ export class NCUConfirmation {
   }
 
   /**
+   * Shows a dependency that has to be updated by hand
+   */
+  showOtherSource(name: string, spec: string): void {
+    logger.skip(`${name} (${spec}) is not installed from the registry under its own name, update it by hand`);
+  }
+
+  /**
    * Shows message with potential update count
    */
   showPotentialUpdates(count: number): void {
