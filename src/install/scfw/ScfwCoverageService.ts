@@ -23,10 +23,18 @@ import { getSourceLimits } from "../../utils/npm";
 import { plain } from "../../utils/text";
 import { ERROR_ON_BLOCK, requireWorkingScfw } from "./blocking";
 
-/** Whether overrides, which can be nested, install a package under another name */
-function hasAlias(value: unknown): boolean {
-  if (typeof value === "string") return VersionAnalyzer.parseAlias(value) !== null;
-  return typeof value === "object" && value !== null && Object.values(value).some(hasAlias);
+/**
+ * Whether overrides, which can be nested, install a package under another name. "$vue" stands for what package.json says
+ * about vue; a name it doesn't list can't be told.
+ */
+function hasAlias(value: unknown, specs: [string, string][]): boolean {
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text.startsWith("$")) return VersionAnalyzer.parseAlias(text) !== null;
+    const meant = specs.filter(([name]) => name === text.slice(1));
+    return !meant.length || meant.some(([, spec]) => VersionAnalyzer.parseAlias(spec) !== null);
+  }
+  return typeof value === "object" && value !== null && Object.values(value).some((inner) => hasAlias(inner, specs));
 }
 
 /**
@@ -115,7 +123,7 @@ export class ScfwCoverageService {
       return found && found.name !== getPackageName(path) ? [{ alias: getPackageName(path), ...found }] : [];
     });
     const manifests = readManifests(root);
-    if (manifests.some(({ overrides }) => hasAlias(overrides))) return "overrides in package.json put packages under other names";
+    if (manifests.some((manifest) => hasAlias(manifest.overrides, getSpecs(manifest)))) return "overrides in package.json put packages under other names";
 
     // The lockfile has to hold the same package in a version that fits, or npm installs another one than is looked up here
     const loose = manifests.flatMap(getSpecs).find(([name, spec]) => {

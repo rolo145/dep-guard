@@ -98,14 +98,14 @@ describe("with a package under another name", () => {
     expect(await service.findGap()).toContain("my-utils");
   });
 
-  it.each([{ ms: "npm:lodash@4.17.15" }, { a: { b: { ".": "1.0.0", ms: " NPM:lodash@4.17.15" } } }])("finds a gap in overrides: %j", async (overrides) => {
-    Object.assign(state, { output: list("ms@4.17.15"), manifests: [{ overrides }] });
+  it.each([{ ms: "npm:lodash@4.17.15" }, { a: { b: { ".": "1.0.0", ms: " NPM:lodash@4.17.15" } } }, { ms: "$own" }, { ms: "$missing" }])("finds a gap in overrides: %j", async (overrides) => {
+    Object.assign(state, { output: list("ms@4.17.15"), manifests: [{ overrides, dependencies: { own: "npm:lodash@4.17.15" } }] });
 
     expect(await service.findGap()).toContain("overrides");
   });
 
   it("finds none in overrides that only change versions", async () => {
-    Object.assign(state, { output: list("ms@2.1.3"), manifests: [{ overrides: { ms: "2.1.3", a: { b: "$b" } } }] });
+    Object.assign(state, { output: list("ms@2.1.3"), manifests: [{ overrides: { ms: "2.1.3", a: { b: "$b" } }, dependencies: { b: "1.0.0" } }] });
 
     expect(await service.findGap()).toBeNull();
   });
