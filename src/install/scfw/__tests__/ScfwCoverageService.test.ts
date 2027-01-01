@@ -75,7 +75,7 @@ describe("with a package under another name", () => {
 
   it.each([[0, null], [5, "known vulnerabilities"], [null, "could not be looked up"]])("looks up the real one: %j", async (found, gap) => {
     count.mockResolvedValue(found);
-    Object.assign(state, { output: list("my-utils@4.17.15"), lockfile: { ...state.lockfile, packages: { "node_modules/my-utils": alias } } });
+    Object.assign(state, { output: list("my-utils@4.17.15"), manifests: [{ dependencies: { "my-utils": "NPM:lodash@^4.17.0" } }], lockfile: { ...state.lockfile, packages: { "node_modules/my-utils": alias } } });
 
     const result = await service.findGap();
 
@@ -84,10 +84,30 @@ describe("with a package under another name", () => {
     else expect(result).toBeNull();
   });
 
-  it("finds a gap when it isn't in the lockfile, so its version isn't known", async () => {
-    Object.assign(state, { output: list("my-utils@4.17.15"), manifests: [{ dependencies: { "my-utils": "npm:lodash@^4.0.0" } }] });
+  it.each([
+    ["isn't in the lockfile", "npm:lodash@^4.17.0", {}],
+    ["is there only deeper in the tree", "npm:lodash@4.17.15", { "node_modules/a/node_modules/my-utils": alias }],
+    ["is another package there", "npm:minimist@4.17.15", { "node_modules/my-utils": alias }],
+    ["has another version there", "npm:lodash@4.17.20", { "node_modules/my-utils": alias }],
+    ["has a range that can't be told", "npm:lodash@>=4 <5", { "node_modules/my-utils": alias }],
+    ["has no version", "npm:lodash", { "node_modules/my-utils": alias }],
+  ])("finds a gap when it %s", async (_what, spec, packages) => {
+    count.mockResolvedValue(0);
+    Object.assign(state, { output: list("my-utils@4.17.15"), manifests: [{ dependencies: { "my-utils": spec } }], lockfile: { ...state.lockfile, packages } });
 
     expect(await service.findGap()).toContain("my-utils");
+  });
+
+  it.each([{ ms: "npm:lodash@4.17.15" }, { a: { b: { ".": "1.0.0", ms: " NPM:lodash@4.17.15" } } }])("finds a gap in overrides: %j", async (overrides) => {
+    Object.assign(state, { output: list("ms@4.17.15"), manifests: [{ overrides }] });
+
+    expect(await service.findGap()).toContain("overrides");
+  });
+
+  it("finds none in overrides that only change versions", async () => {
+    Object.assign(state, { output: list("ms@2.1.3"), manifests: [{ overrides: { ms: "2.1.3", a: { b: "$b" } } }] });
+
+    expect(await service.findGap()).toBeNull();
   });
 });
 

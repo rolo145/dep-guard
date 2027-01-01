@@ -29,6 +29,8 @@ export async function countVulnerabilities(name: string, version: string): Promi
   }
 }
 
+const NPQ_ANSWER = /^Supply Chain Security - (?:\d+ vulnerabilities found by OSV for|Malicious package found:) [^ ]+$/;
+
 /**
  * Finds what NPQ's findings miss about known vulnerabilities
  *
@@ -37,10 +39,11 @@ export async function countVulnerabilities(name: string, version: string): Promi
  * @returns What to add, null when nothing is missing
  */
 export async function findOsvGap(packageSpec: string, findings: readonly string[]): Promise<string | null> {
-  if (findings.some((finding) => /vulnerabilit|malicious/i.test(finding))) return null;
-
   const at = packageSpec.lastIndexOf("@");
   const name = packageSpec.slice(0, at);
+  // Only NPQ's own words: others come from the package, which could talk about vulnerabilities to keep them out
+  if (findings.some((finding) => NPQ_ANSWER.test(finding) && finding.endsWith(` ${name}`))) return null;
+
   const count = await countVulnerabilities(name, packageSpec.slice(at + 1));
   if (count === null) return "NOT EVALUATED: Supply Chain Security - Known vulnerabilities: OSV didn't answer";
   return count ? `Supply Chain Security - ${count} vulnerabilities found by OSV for ${name}` : null;

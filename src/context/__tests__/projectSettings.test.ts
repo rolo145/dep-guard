@@ -46,7 +46,7 @@ it.each([
 });
 
 it.each([
-  ["package-lock=false"], ["legacy-peer-deps=true"], ["dry-run=true"], ["ignore-scripts=false"], ["tag=next"], ["something-new=1"],
+  ["package-lock=false"], ["legacy-peer-deps=true"], ["dry-run=true"], ["usage=true"], ["json=true"], ["ignore-scripts=false"], ["tag=next"], ["something-new=1"],
   ["registry;x=http://evil.example.com/"], ["registry#=http://evil.example.com/"], ["'\"registry\"'=http://evil.example.com/"],
   ["\"\\u0072egistry\"=http://evil.example.com/"], ["registry[]=http://evil.example.com/"], ["git;=./run.sh"], ["[section]"], ["fund=${SECRET}"],
 ])("asks about %s too: it is not known to be harmless, or is written in an odd way", (line) => {

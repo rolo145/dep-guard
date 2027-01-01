@@ -65,5 +65,18 @@ it("doesn't take one from the project over a link or from a workspace", { skip: 
     vi.mocked(process.cwd).mockReturnValue(path.join(base, cwd));
     use(path.join(base, "linked"), path.join(base, "linked-file"), inside, tools);
     expect(path.dirname(findProgram("scfw")!)).toBe(tools);
+    // scfw looks for npm itself, so it must not see those folders either
+    expect(getSafeEnv().PATH).toBe(tools);
   }
+});
+
+it("still knows the project when a folder above the home folder looks like one", () => {
+  const [inside, tools] = [put("project/tools"), put("tools")];
+  fs.writeFileSync(path.join(base, "package.json"), "{}");
+  fs.mkdirSync(path.join(base, "home"));
+  vi.spyOn(os, "homedir").mockReturnValue(path.join(base, "home"));
+
+  use(inside, tools);
+
+  expect(path.dirname(findProgram("scfw")!)).toBe(tools);
 });

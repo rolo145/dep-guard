@@ -20,9 +20,9 @@ const HARMLESS = new Set([
   "access", "audit", "audit-level", "color", "commit-hooks", "description", "engine-strict", "fetch-retries", "fetch-retry-factor",
   "fetch-retry-maxtimeout", "fetch-retry-mintimeout", "fetch-timeout", "foreground-scripts", "fund", "git-tag-version", "heading",
   "if-present", "init-author-email", "init-author-name", "init-author-url", "init-license", "init-private", "init-type", "init-version",
-  "json", "loglevel", "logs-max", "long", "maxsockets", "message", "min-release-age", "prefer-offline", "prefer-online", "progress",
+  "loglevel", "logs-max", "maxsockets", "message", "min-release-age", "prefer-offline", "prefer-online", "progress",
   "provenance", "save", "save-bundle", "save-dev", "save-exact", "save-optional", "save-peer", "save-prefix", "save-prod",
-  "sign-git-commit", "sign-git-tag", "tag-version-prefix", "timing", "unicode", "update-notifier", "usage", "yes",
+  "sign-git-commit", "sign-git-tag", "tag-version-prefix", "timing", "unicode", "update-notifier", "yes",
   // Only pnpm knows these
   "auto-install-peers", "dedupe-peer-dependents", "hoist", "hoist-pattern", "link-workspace-packages", "modules-dir", "node-linker",
   "prefer-workspace-packages", "public-hoist-pattern", "resolution-mode", "shamefully-hoist", "side-effects-cache",

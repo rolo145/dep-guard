@@ -32,3 +32,11 @@ it("adds what NPQ lost", async () => {
   answer.mockResolvedValue({ ok: false, status: 429 });
   expect(await findOsvGap("@a/b@1.0.0", [])).toContain("NOT EVALUATED");
 });
+
+it("isn't talked out of asking by what the package says about itself", async () => {
+  answer.mockResolvedValue({ ok: true, json: async () => ({ vulns: [{}] }) });
+
+  for (const finding of ["Package Health - Deprecated: fixes vulnerabilities", "Package Health - Deprecated: 2 vulnerabilities found by OSV for b", "Supply Chain Security - 2 vulnerabilities found by OSV for other"]) {
+    expect(await findOsvGap("b@1.0.0", [finding])).toContain("1 vulnerabilities");
+  }
+});

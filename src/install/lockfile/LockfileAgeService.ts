@@ -10,6 +10,7 @@ import type { IExecutionContext } from "../../context/IExecutionContext";
 import { getSpecs, type PackageJson } from "../../context/PackageJsonReader";
 import { findLeftOut, getPackageName, getRegistryPackage, isInstalled, type Lockfile, readLockfile, readManifests } from "../../context/lockfile";
 import { NPM_REGISTRY_URL, MAX_CONCURRENT_LOOKUPS, REGISTRY_TIMEOUT_MS } from "../../constants/network";
+import { VersionAnalyzer } from "../../ncu/VersionAnalyzer";
 import { getPackageUrl } from "../../ncu/registry";
 
 /** What is known about the locked versions */
@@ -153,7 +154,7 @@ export class LockfileAgeService {
    */
   private async isAlias(path: string, target: string, { packages, root }: Lockfile): Promise<boolean> {
     const name = getPackageName(path);
-    const isTarget = (spec: string | undefined): boolean => spec?.startsWith(`npm:${target}@`) || spec === `npm:${target}`;
+    const isTarget = (spec: unknown): boolean => typeof spec === "string" && VersionAnalyzer.parseAlias(spec)?.name === target;
     if (readManifests(root).flatMap(getSpecs).some(([alias, spec]) => alias === name && isTarget(spec))) return true;
 
     const asking = Object.entries(packages).filter(([from, entry]) => from.includes("node_modules/") && getSpecs(entry as PackageJson).some(([alias, spec]) => alias === name && isTarget(spec)));

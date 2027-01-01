@@ -16,11 +16,18 @@ import { findLeftOut, getLockedVersion, getPackageName, getRegistryPackage, isIn
 import { getSpecs } from "../../context/PackageJsonReader";
 import { withCancellationHandling } from "../../errors";
 import { logger } from "../../logger";
+import { VersionAnalyzer } from "../../ncu/VersionAnalyzer";
 import { countVulnerabilities } from "../../npq/osv";
 import { runWithOutput } from "../../utils/command";
 import { getSourceLimits } from "../../utils/npm";
 import { plain } from "../../utils/text";
 import { ERROR_ON_BLOCK, requireWorkingScfw } from "./blocking";
+
+/** Whether overrides, which can be nested, install a package under another name */
+function hasAlias(value: unknown): boolean {
+  if (typeof value === "string") return VersionAnalyzer.parseAlias(value) !== null;
+  return typeof value === "object" && value !== null && Object.values(value).some(hasAlias);
+}
 
 /**
  * Service for finding out whether scfw sees what npm is about to install.
@@ -107,9 +114,18 @@ export class ScfwCoverageService {
       const found = getRegistryPackage(path, entry);
       return found && found.name !== getPackageName(path) ? [{ alias: getPackageName(path), ...found }] : [];
     });
-    const known = new Set(Object.keys(packages).map(getPackageName));
-    const [unlocked] = readManifests(root).flatMap(getSpecs).find(([name, spec]) => spec.startsWith("npm:") && !known.has(name)) ?? [];
-    if (unlocked) return `scfw looks for ${unlocked}, which is another name for a package that is not in the lockfile yet`;
+    const manifests = readManifests(root);
+    if (manifests.some(({ overrides }) => hasAlias(overrides))) return "overrides in package.json put packages under other names";
+
+    // The lockfile has to hold the same package in a version that fits, or npm installs another one than is looked up here
+    const loose = manifests.flatMap(getSpecs).find(([name, spec]) => {
+      const alias = VersionAnalyzer.parseAlias(spec);
+      if (!alias) return false;
+      const path = `node_modules/${name}`;
+      const found = path in packages ? getRegistryPackage(path, packages[path]) : null;
+      return !(found?.name === alias.name && VersionAnalyzer.surelyFits(found.version, alias.range));
+    });
+    if (loose) return `${loose[0]} is another name for a package, and the lockfile doesn't say for sure which version`;
 
     const answers = await Promise.all(locked.map(async ({ alias, name, version }) => {
       const count = await countVulnerabilities(name, version);

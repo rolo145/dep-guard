@@ -265,6 +265,8 @@ A project's `.npmrc` can name another registry, a proxy or a program to run, and
 - `--ignore-scripts` keeps packages from running code while they are installed, not when you build, test or start the project
 - `npm ci` at the end of `update` and `add` installs the lockfile as it is. Run `install` first on a project you don't know: it checks the whole lockfile
 - Packages bundled inside another package are not looked at
+- A dependency can ask for a package under another name. While it isn't in the lockfile, scfw looks for the made-up name
+- A package from a URL or git that only a dependency asks for, and nobody was asked about, is refused by npm (`EALLOWREMOTE`, `EALLOWGIT`)
 - `dep-guard-allowlist.json` belongs to the project, so look through it in a project you don't know
 - Run dep-guard from a global install: with `npx` the project or its packages can influence what runs
 

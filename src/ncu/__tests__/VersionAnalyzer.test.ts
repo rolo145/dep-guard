@@ -226,4 +226,19 @@ describe("VersionAnalyzer", () => {
       expect(VersionAnalyzer.isNewer(version, spec)).toBeFalsy();
     });
   });
+
+  it.each([
+    ["npm:vue@^2.7.0", { name: "vue", range: "^2.7.0" }], [" NPM:@a/b@1.0.0 ", { name: "@a/b", range: "1.0.0" }], ["npm:vue", { name: "vue", range: "" }],
+    ["npm:@a/b", { name: "@a/b", range: "" }], ["^1.0.0", null], ["github:me/vue", null],
+  ])("reads the alias %j", (spec, alias) => {
+    expect(VersionAnalyzer.parseAlias(spec)).toStrictEqual(alias);
+  });
+
+  it.each([
+    ["1.2.3", "1.2.3", true], ["1.2.4", "1.2.3", false], ["1.9.0", "^1.2.3", true], ["1.2.2", "^1.2.3", false], ["2.0.0", "^1.2.3", false],
+    ["0.2.9", "^0.2.3", true], ["0.3.0", "^0.2.3", false], ["0.0.4", "^0.0.3", false], ["0.0.0", "^0.0.0", true], ["1.2.9", "~1.2.3", true], ["1.3.0", "~1.2.3", false],
+    ["1.2.3-rc.1", "1.2.3-rc.1", true], ["1.2.3-rc.1", "^1.2.3", false], ["1.2.3", ">=1", false], ["1.2.3", "", false], ["1.2.3", "latest", false],
+  ])("%s surely fits %s: %s", (version, range, expected) => {
+    expect(VersionAnalyzer.surelyFits(version, range)).toBe(expected);
+  });
 });

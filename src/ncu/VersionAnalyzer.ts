@@ -56,6 +56,33 @@ export class VersionAnalyzer {
   }
 
   /**
+   * Reads an alias as npm does: "npm:vue@^2.7.0" installs vue under another name
+   *
+   * @returns The real package and the range, which can be empty; null when it isn't an alias
+   */
+  static parseAlias(spec: string): { name: string; range: string } | null {
+    const [, name, range = ""] = /^npm:((?:@[^/@]+\/)?[^@]*)(?:@(.*))?$/is.exec(spec.trim()) ?? [];
+    return name === undefined ? null : { name, range: range.trim() };
+  }
+
+  /**
+   * Checks if a version surely fits a range. Only "1.2.3", "^1.2.3" and "~1.2.3" are understood; for anything else the
+   * answer is no.
+   */
+  static surelyFits(version: string, range: string): boolean {
+    const [, sign, ...from] = /^([\^~]?)(\d+)\.(\d+)\.(\d+)$/.exec(range) ?? [];
+    const now = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number);
+    if (!from.length || !now) return version === range;
+
+    const wanted = from.map(Number);
+    // How many numbers have to stay: all without a sign, two for "~", and for "^" up to the first that isn't zero
+    const fixed = sign === "^" ? Math.min(wanted.findIndex((part) => part > 0) + 1 || 3, 3) : sign === "~" ? 2 : 3;
+    if (wanted.slice(0, fixed).some((part, index) => part !== now[index])) return false;
+    const at = now.findIndex((part, index) => part !== wanted[index]);
+    return at === -1 || now[at] > wanted[at];
+  }
+
+  /**
    * Checks if a registry spec names a version, so it can be older than the newest one
    *
    * "*", "latest" and other tags don't, and npm-check-updates says nothing about them.
