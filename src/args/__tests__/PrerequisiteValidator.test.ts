@@ -9,6 +9,8 @@ vi.mock("cross-spawn", () => ({
 
 const spawnSync = spawn.sync;
 
+vi.mock("../../utils/programs", () => ({ findProgram: (name: string) => name, getSafeEnv: () => ({}) }));
+
 // Mock logger to avoid console output during tests
 vi.mock("../../logger", () => ({
   logger: {
@@ -50,9 +52,7 @@ describe("PrerequisiteValidator", () => {
 
       PrerequisiteValidator.checkPrerequisites();
 
-      expect(spawnSync).toHaveBeenCalledWith("scfw", ["--version"], {
-        stdio: "ignore",
-      });
+      expect(spawnSync).toHaveBeenCalledWith("scfw", ["--version"], { stdio: "ignore", env: {} });
     });
 
     it("throws PrerequisiteError when scfw is not available and allowNpmInstall is false", () => {

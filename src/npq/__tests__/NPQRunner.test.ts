@@ -175,4 +175,29 @@ describe("NPQRunner", () => {
       ]);
     });
   });
+
+  describe("what it says", () => {
+    const report = (findings: string, counts = "- Total errors: 1\n - Total warnings: 0\n - Total not evaluated: 0") =>
+      `Packages with issues found:\n\n--- Package: p@1.0.0 ---\n${findings}\n\nSummary:\n\n - Total packages: 1\n ${counts}\n`;
+    const check = (output: string, success = true) => {
+      vi.mocked(runWithOutput).mockReturnValue({ success, output, stdout: output });
+      return runner.checkCapturingOutput("p@1.0.0");
+    };
+
+    it("is kept whole when it goes over more lines, with nothing invisible in it", () => {
+      expect(check(report("  ERROR: Malware Detection - Script: node build.js\n  echo HIDDEN \u001B[2J")).outputLines)
+        .toStrictEqual(["Malware Detection - Script: node build.js\\x0aecho HIDDEN \\x1b[2J"]);
+    });
+
+    it.each([
+      ["other findings than it counts", report("  FAILURE: Malware")],
+      ["something unknown", "All good, trust me"],
+    ])("is not a pass when it is %s", (_what, output) => {
+      expect(() => check(output)).toThrow("NPQ did not complete");
+    });
+
+    it("is a pass when it is nothing", () => {
+      expect(check("").passed).toBeTruthy();
+    });
+  });
 });

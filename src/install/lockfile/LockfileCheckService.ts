@@ -7,6 +7,7 @@
  */
 import { LockfileAgeConfirmation } from "./LockfileAgeConfirmation";
 import { LockfileAgeService } from "./LockfileAgeService";
+import { allowOtherSources } from "../../utils/npm";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
 /**
@@ -38,7 +39,10 @@ export class LockfileCheckService {
    */
   async allowOthers(): Promise<boolean> {
     const result = await this.look(true);
-    return result === "fine" || this.confirmation.confirmOthers(result === "not_checked");
+    if (result === "fine") return true;
+    const isAllowed = await this.confirmation.confirmOthers(result === "not_checked");
+    if (isAllowed) allowOtherSources();
+    return isAllowed;
   }
 
   private async look(onlyMissing: boolean): Promise<"fine" | "not_fine" | "not_checked"> {
@@ -46,8 +50,7 @@ export class LockfileCheckService {
     try {
       const ages = await this.ages.check(onlyMissing);
       spinner.stop();
-      // Without a lockfile and node_modules npm looks everything up, and --before applies
-      return !ages || this.confirmation.showAges(ages) ? "fine" : "not_fine";
+      return this.confirmation.showAges(ages) ? "fine" : "not_fine";
     } catch (error) {
       spinner.stop();
       this.confirmation.showAgesNotChecked(error instanceof Error ? error.message : String(error));

@@ -216,6 +216,11 @@ export class ArgumentValidator {
     // - Cannot start with . or _
     // - Length: 1-214 characters
 
+    // Would be read as an option by npm
+    if (name.startsWith("-")) {
+      return false;
+    }
+
     if (name.length === 0 || name.length > 214) {
       return false;
     }

@@ -6,6 +6,7 @@
  * @module utils/npm
  */
 import spawn from "cross-spawn";
+import { findProgram, getSafeEnv } from "./programs";
 
 /**
  * Asks npm something
@@ -15,7 +16,9 @@ import spawn from "cross-spawn";
  * @returns Null when npm fails
  */
 export function askNpm(args: string[]): string | null {
-  const { error, status, stdout } = spawn.sync("npm", args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf-8" });
+  const npm = findProgram("npm");
+  if (!npm) return null;
+  const { error, status, stdout } = spawn.sync(npm, args, { stdio: ["ignore", "pipe", "ignore"], encoding: "utf-8", env: getSafeEnv() });
   return error || status !== 0 ? null : String(stdout).trim();
 }
 
@@ -30,4 +33,21 @@ export function hasNpmSetting(names: string[]): boolean {
   // For one name npm gives only the value
   const values = names.length === 1 ? [answer] : answer.split("\n").map((line) => line.slice(line.indexOf("=") + 1));
   return values.some((value) => !["null", "false", "undefined", ""].includes(value.trim()));
+}
+
+let areOtherSourcesAllowed = false;
+
+/**
+ * Remembers that the user said Yes to what comes from elsewhere than the registry
+ */
+export function allowOtherSources(): void {
+  areOtherSourcesAllowed = true;
+}
+
+/**
+ * Options that make npm refuse packages from git and other addresses that only a dependency asks for. Nobody was asked
+ * about those: they are neither in package.json nor in the lockfile. Older npm doesn't know them and only warns.
+ */
+export function getSourceLimits(): string[] {
+  return areOtherSourcesAllowed ? [] : ["--allow-git=root", "--allow-remote=root"];
 }

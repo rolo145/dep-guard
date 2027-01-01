@@ -21,7 +21,7 @@ type ScriptFlag = typeof SCRIPT_FLAGS[number];
 const FLAGS_WITH_VALUES = ["--days", "-d", ...SCRIPT_FLAGS.map((flag) => `--${flag}`)];
 
 /** Flags on their own */
-const SWITCHES = ["--allow-npm-install", "--dry-run", "--json", "-D", "--save-dev"];
+const SWITCHES = ["--allow-npm-install", "--allow-unchecked", "--dry-run", "--json", "-D", "--save-dev"];
 
 /**
  * Parses command-line arguments into structured CLI options.
@@ -188,6 +188,11 @@ export class ArgumentParser {
       throw new InvalidFlagForCommandError("--dry-run", this.subcommand, ["update"]);
     }
 
+    // --allow-unchecked stands for an answer, and these commands ask
+    if (options.allowUnchecked && this.subcommand && !(["npq", "scfw"].includes(this.subcommand) || options.dryRun)) {
+      throw new InvalidFlagForCommandError("--allow-unchecked", this.subcommand, ["npq", "scfw", "update --dry-run"]);
+    }
+
     // --dry-run cannot be used with custom quality check scripts
     if (options.dryRun) {
       const conflictingFlags: string[] = [];
@@ -253,6 +258,11 @@ export class ArgumentParser {
     // Parse --allow-npm-install flag
     if (this.hasFlag("--allow-npm-install")) {
       options.allowNpmInstall = true;
+    }
+
+    // Parse --allow-unchecked flag
+    if (this.hasFlag("--allow-unchecked")) {
+      options.allowUnchecked = true;
     }
 
     // Parse --dry-run flag

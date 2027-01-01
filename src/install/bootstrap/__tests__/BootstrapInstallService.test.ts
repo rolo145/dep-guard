@@ -19,6 +19,15 @@ vi.mock("../../lockfile/LockfileCheckService", () => ({
   },
 }));
 
+const { gap, allowOtherSources } = vi.hoisted(() => ({ gap: { find: vi.fn(), show: vi.fn() }, allowOtherSources: vi.fn() }));
+vi.mock("../../scfw/ScfwCoverageService", () => ({
+  ScfwCoverageService: class {
+    findGap = gap.find;
+    showGap = gap.show;
+  },
+}));
+vi.mock("../../../utils/npm", () => ({ allowOtherSources }));
+
 vi.mock("../BootstrapInstallRunner", () => ({
   BootstrapInstallRunner: class {
     run = mockRunnerInstance.run;
@@ -46,6 +55,8 @@ describe("BootstrapInstallService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    gap.find.mockReturnValue(null);
+    checkAges.mockResolvedValue(true);
 
     mockSpinner = { succeed: vi.fn(), fail: vi.fn() };
     mockConfirmationInstance.showProgress.mockReturnValue(mockSpinner);
@@ -204,5 +215,27 @@ describe("BootstrapInstallService", () => {
     // All of them, whatever is installed
     expect(checkAges).toHaveBeenCalledWith();
     expect(mockConfirmationInstance.confirmRun).toHaveBeenCalledWith(isFine);
+  });
+
+  it("asks with No as the default when scfw can't check it, but not when npm installs without scfw", async () => {
+    gap.find.mockReturnValue("scfw doesn't see workspaces");
+    mockConfirmationInstance.confirmRun.mockResolvedValue(false);
+
+    await service.run();
+    expect(gap.show).toHaveBeenCalledWith("scfw doesn't see workspaces");
+    expect(mockConfirmationInstance.confirmRun).toHaveBeenLastCalledWith(false);
+
+    await new BootstrapInstallService(mockContext, true).run();
+    expect(mockConfirmationInstance.confirmRun).toHaveBeenLastCalledWith(true);
+  });
+
+  it.each([[true, 0], [false, 1]])("lets npm go elsewhere only after a Yes to what was listed (all fine: %s)", async (isFine, times) => {
+    checkAges.mockResolvedValue(isFine);
+    mockConfirmationInstance.confirmRun.mockResolvedValue(true);
+    mockRunnerInstance.run.mockReturnValue({ success: true });
+
+    await service.run();
+
+    expect(allowOtherSources).toHaveBeenCalledTimes(times);
   });
 });

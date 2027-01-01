@@ -1,3 +1,4 @@
+import { findOsvGap } from "../npq/osv";
 import { NPQRunner } from "../npq/NPQRunner";
 import { AllowlistReader } from "../allowlist/AllowlistReader";
 import { PackageResolverService } from "../ncu/PackageResolverService";
@@ -76,6 +77,8 @@ export class NpqWorkflowOrchestrator {
     let result: ReturnType<NPQRunner["checkCapturingOutput"]>;
     try {
       result = this.runner.checkCapturingOutput(packageSpec);
+      const gap = await findOsvGap();
+      if (gap) result = { ...result, passed: false, outputLines: [...result.outputLines, gap] };
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       if (json) {

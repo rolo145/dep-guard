@@ -21,15 +21,20 @@ export class NCURunner {
   /**
    * Loads available package updates without modifying package.json
    *
+   * @param isOwn - Whether a dependency comes from the registry under its own name; others are not asked about, because
+   * npm-check-updates would run git in the project for them
    * @returns The updates, and which packages were answered: npm-check-updates leaves out a package it got an error for
    * the same way as one that is up to date
    */
-  async loadUpdates(): Promise<NCUResult> {
+  async loadUpdates(isOwn: (name: string) => boolean = () => true): Promise<NCUResult> {
     const answered = new Set<string>();
     const updates = await ncuRun({
       packageFile: "package.json",
       upgrade: false,
       jsonUpgraded: true,
+      // Not guessed from the lockfile: yarn and pnpm have settings of their own in the project
+      packageManager: "npm",
+      filter: (name) => isOwn(name),
       // Called for every package with a version, also when there is nothing to update
       filterResults: (name) => {
         answered.add(name);

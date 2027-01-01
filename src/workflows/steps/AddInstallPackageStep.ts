@@ -4,6 +4,7 @@ import { PackageJsonReader } from "../../context/PackageJsonReader";
 import { SCFWRunner } from "../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../install/npm/NpmInstallRunner";
 import { LockfileCheckService } from "../../install/lockfile/LockfileCheckService";
+import { ScfwCoverageService } from "../../install/scfw/ScfwCoverageService";
 import { CIInstallService } from "../../install/ci/CIInstallService";
 import { logger } from "../../logger";
 import chalk from "chalk";
@@ -22,11 +23,13 @@ export class AddInstallPackageStep {
   private readonly npmRunner: NpmInstallRunner | null;
   private readonly ciInstall: CIInstallService;
   private readonly lockfile: LockfileCheckService;
+  private readonly coverage: ScfwCoverageService | null;
 
   constructor(context: IExecutionContext, useNpmFallback: boolean) {
     this.context = context;
     this.ciInstall = new CIInstallService();
     this.lockfile = new LockfileCheckService(context);
+    this.coverage = useNpmFallback ? null : new ScfwCoverageService(context);
 
     if (useNpmFallback) {
       this.scfwRunner = null;
@@ -42,7 +45,7 @@ export class AddInstallPackageStep {
 
     // Step 1: Install the package, and whatever else the lockfile brings with it
     logger.newLine();
-    if (!await this.lockfile.allowOthers()) {
+    if (!await this.lockfile.allowOthers() || !(await this.coverage?.allowGap([packageSpec]) ?? true)) {
       return { success: false, cancelReason: "Nothing was installed" };
     }
 

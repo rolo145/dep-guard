@@ -15,6 +15,7 @@ import type { IExecutionContext } from "../../context/IExecutionContext";
 import { tryRunCommand } from "../../utils/command";
 import { ArgumentValidator } from "../../args/ArgumentValidator";
 import { markInstallStarted } from "../../errors";
+import { getSourceLimits } from "../../utils/npm";
 
 export interface NpmInstallResult {
   packageSpecs: string[];
@@ -55,6 +56,7 @@ export class NpmInstallRunner {
       "--ignore-scripts",
       "--before",
       before,
+      ...getSourceLimits(),
     ];
 
     // Without either npm leaves a package where package.json has it

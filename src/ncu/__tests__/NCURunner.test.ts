@@ -25,6 +25,8 @@ describe("NCURunner", () => {
         packageFile: "package.json",
         upgrade: false,
         jsonUpgraded: true,
+        packageManager: "npm",
+        filter: expect.any(Function),
         filterResults: expect.any(Function),
       });
     });
@@ -63,5 +65,14 @@ describe("NCURunner", () => {
     });
 
     expect((await runner.loadUpdates()).answered).toStrictEqual(new Set(["lodash"]));
+  });
+
+  it("doesn't ask about what is not from the registry, because that would run git", async () => {
+    vi.mocked(ncuRun).mockResolvedValue({});
+
+    await runner.loadUpdates((name) => name !== "fork");
+
+    const { filter } = vi.mocked(ncuRun).mock.lastCall![0] as unknown as { filter: (name: string) => boolean };
+    expect([filter("fork"), filter("vue")]).toStrictEqual([false, true]);
   });
 });

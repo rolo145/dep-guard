@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockedEntry } from "../../../context/lockfile";
 import type { IExecutionContext } from "../../../context/IExecutionContext";
 
-const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null, installed: [] as string[] } }));
+const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null, installed: [] as string[], manifests: [] as object[] } }));
 vi.mock("../../../context/lockfile", async (original) => ({
   ...await original<object>(),
-  readLockfile: () => state.packages && { packages: state.packages },
+  readLockfile: () => ({ packages: state.packages ?? {}, root: "" }),
+  readManifests: () => state.manifests,
   isInstalled: (_lockfile: unknown, path: string) => state.installed.includes(path),
 }));
 
@@ -117,7 +118,7 @@ describe("LockfileAgeService", () => {
   ])("takes %s for something else than vue from the registry", async (resolved, source) => {
     registry.set("vue", { "3.5.0": OLD });
     state.packages = { "node_modules/vue": { version: "3.5.0", resolved } };
-    const { elsewhere, unknown } = (await service.check())!;
+    const { elsewhere, unknown } = (await service.check());
 
     // Either it isn't an address of the registry, or what is really there is asked for
     expect(elsewhere[source] ?? unknown).toStrictEqual([elsewhere[source] ? "vue" : "evil@1.0.0"]);
@@ -157,7 +158,7 @@ describe("LockfileAgeService", () => {
       const checking = fresh.check();
       await vi.runAllTimersAsync();
 
-      expect((await checking)!.unknown).toHaveLength(300);
+      expect((await checking).unknown).toHaveLength(300);
       expect(ask.mock.calls.length).toBeLessThan(100);
     });
   });
@@ -169,10 +170,24 @@ describe("LockfileAgeService", () => {
     expect(await service.check()).toMatchObject({ tooNew: [{ spec: "vue@3.5.0" }] });
   });
 
-  it("has nothing to say without a lockfile", async () => {
+  it("finds addresses in package.json that the lockfile doesn't have, or when there is none", async () => {
     state.packages = null;
+    state.manifests = [
+      { dependencies: { u: "https://example.com/u.tgz", g: "me/fork", vue: "^3.0.0", old: "npm:vue@2.7.0", own: "file:packages/own", w: "workspace:*" } },
+      { optionalDependencies: { s: "git+ssh://git@github.com/me/s.git" }, peerDependencies: { a: "file:a.tgz" } },
+    ];
 
-    expect(await service.check()).toBeNull();
+    expect((await service.check()).elsewhere).toStrictEqual({ "example.com": ["u"], "me/fork": ["g"], "github.com": ["s"], "file:a.tgz": ["a"] });
+    state.manifests = [];
+  });
+
+  it("names a package installed under another one's name, unless package.json gave it", async () => {
+    registry.set("is-number", { "7.0.0": OLD });
+    state.packages = { "node_modules/lodash": from("is-number", "7.0.0") };
+    expect((await service.check()).elsewhere).toStrictEqual({ "another package, is-number": ["lodash"] });
+
+    state.packages = { "": { dependencies: { lodash: "npm:is-number@7.0.0" } }, ...state.packages };
+    expect((await service.check()).elsewhere).toStrictEqual({});
   });
 
   it("can leave out what npm brings nothing new for", async () => {
@@ -184,8 +199,8 @@ describe("LockfileAgeService", () => {
     };
     state.installed = ["node_modules/vue"];
 
-    expect((await service.check(true))!.tooNew).toStrictEqual([{ spec: "vite@8.0.0", publishedAt: NEW }]);
-    expect((await service.check())!.tooNew).toHaveLength(3);
+    expect((await service.check(true)).tooNew).toStrictEqual([{ spec: "vite@8.0.0", publishedAt: NEW }]);
+    expect((await service.check()).tooNew).toHaveLength(3);
   });
 
   it.each(["https://evil.example.com/vue.tgz", "latest", "", "^3.5.0"])("doesn't take %j for a version when there is no address", async (version) => {
@@ -193,6 +208,6 @@ describe("LockfileAgeService", () => {
     state.packages = { "node_modules/vue": { version } };
 
     expect(await service.check()).toMatchObject({ checked: 0, unknown: [] });
-    expect(Object.values((await service.check())!.elsewhere)).toStrictEqual([["vue"]]);
+    expect(Object.values((await service.check()).elsewhere)).toStrictEqual([["vue"]]);
   });
 });

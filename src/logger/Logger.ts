@@ -9,6 +9,7 @@
 import chalk from "chalk";
 import ora, { type Ora } from "ora";
 import Table from "cli-table3";
+import { withoutControl } from "../utils/text";
 import type { PackageUpdate, SummaryData } from "./types";
 
 // ============================================================================
@@ -83,42 +84,42 @@ class Logger {
    * Success message with green checkmark
    */
   success(message: string): void {
-    console.log(chalk.green("✓") + " " + message);
+    console.log(withoutControl(chalk.green("✓") + " " + message));
   }
 
   /**
    * Error message with red X
    */
   error(message: string): void {
-    console.log(chalk.red("✗") + " " + chalk.red(message));
+    console.log(withoutControl(chalk.red("✗") + " " + chalk.red(message)));
   }
 
   /**
    * Warning message with yellow warning icon
    */
   warning(message: string): void {
-    console.log(chalk.yellow("⚠") + " " + chalk.yellow(message));
+    console.log(withoutControl(chalk.yellow("⚠") + " " + chalk.yellow(message)));
   }
 
   /**
    * Info message with blue info icon
    */
   info(message: string): void {
-    console.log(chalk.blue("ℹ") + " " + chalk.cyan(message));
+    console.log(withoutControl(chalk.blue("ℹ") + " " + chalk.cyan(message)));
   }
 
   /**
    * Progress/sub-item message (indented, dimmed)
    */
   progress(message: string): void {
-    console.log(chalk.dim("  → " + message));
+    console.log(withoutControl(chalk.dim("  → " + message)));
   }
 
   /**
    * Skip message with skip icon
    */
   skip(message: string): void {
-    console.log(chalk.gray("⊘") + " " + chalk.dim(message));
+    console.log(withoutControl(chalk.gray("⊘") + " " + chalk.dim(message)));
   }
 
   /**

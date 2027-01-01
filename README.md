@@ -169,7 +169,8 @@ Install one or more packages via scfw (Supply Chain Firewall).
 {
   "success": true,
   "packages": ["lodash@4.17.21", "chalk@5.3.0"],
-  "error": null
+  "error": null,
+  "unchecked": null
 }
 ```
 
@@ -214,7 +215,8 @@ The allowlist file (`dep-guard-allowlist.json`) maps package names to NPQ warnin
 }
 ```
 
-- Patterns support `*` as a wildcard for variable text (e.g. day counts, version numbers)
+- Patterns support `*` as a wildcard for variable text (e.g. day counts, version numbers) after at least 8 characters of the message itself
+- Known vulnerabilities and malware are matched only word by word, and a check NPQ could not do (`NOT EVALUATED`) never
 - Matching is case-insensitive
 - Place the file in your project root
 
@@ -228,7 +230,8 @@ The allowlist file (`dep-guard-allowlist.json`) maps package names to NPQ warnin
 - **scfw** (Supply Chain Firewall) — **strongly recommended**
   - Install via `pipx install scfw` (recommended) or `pip install scfw`; version 2.2.0 or newer
   - https://github.com/DataDog/supply-chain-firewall
-  - If scfw is not available, use `--allow-npm-install` to fall back to npm
+  - Looked up on `PATH`, but never in the project or in `node_modules/.bin`
+  - If scfw is not available, use `--allow-npm-install` to fall back to npm: packages are then not checked for known malware
 
 ---
 
@@ -249,6 +252,21 @@ NPQ checks run before every install:
 - Provenance verification
 
 Issues found by NPQ are matched against the allowlist. Unrecognized issues require explicit user approval.
+
+scfw works on a copy of the project, without workspaces, `npm-shrinkwrap.json`, `.npmrc` and local files. When that means it can't see what would be installed, dep-guard says so and asks, with No as the default. `dep-guard scfw`, which asks nothing, fails then unless you add `--allow-unchecked`; its JSON names the reason in `unchecked`.
+
+### The Project's Own Settings
+
+A project's `.npmrc` can name another registry, a proxy or a program to run, and the checks would then be about something else. dep-guard lists such settings before it starts npm and asks. Commands that ask nothing (`npq`, `scfw`, `update --dry-run`) fail unless you add `--allow-unchecked`. Your own `~/.npmrc` is not questioned.
+
+### What It Doesn't Protect From
+
+- `dep-guard quality` runs the project's own scripts. Use it only on a project you trust; `update` asks before each of them
+- `--ignore-scripts` keeps packages from running code while they are installed, not when you build, test or start the project
+- `npm ci` at the end of `update` and `add` installs the lockfile as it is. Run `install` first on a project you don't know: it checks the whole lockfile
+- Packages bundled inside another package are not looked at
+- `dep-guard-allowlist.json` belongs to the project, so look through it in a project you don't know
+- Run dep-guard from a global install: with `npx` the project or its packages can influence what runs
 
 ### Why a Safety Buffer?
 
@@ -281,7 +299,8 @@ Values can follow a space or an equals sign (`--days 14`, `--days=14`). Unknown 
 | Flag | Default | Applies to | Description |
 |---|---|---|---|
 | `-d, --days <n>` | `7` | all | Safety buffer in days. Versions published more recently than this are excluded. Increase for stricter safety, decrease if you need faster access to new releases. |
-| `--allow-npm-install` | off | `install`, `update` | Fall back to plain `npm install` when `scfw` is not available. Not recommended for production workflows — scfw is the preferred install path. |
+| `--allow-npm-install` | off | `install`, `update`, `add`, `scfw` | Fall back to plain `npm install` when `scfw` is not available. Not recommended for production workflows — scfw is the preferred install path. |
+| `--allow-unchecked` | off | `npq`, `scfw`, `update --dry-run` | Go on when something can't be checked: settings in the project's `.npmrc`, or a project scfw can't see. Without it these commands fail, because they don't ask. |
 | `--dry-run` | off | `update` | Show available updates and their version bumps without installing anything. Combine with `--json` for structured output suitable for automation or AI agents. |
 | `--json` | off | `npq`, `scfw`, `quality`, `update --dry-run` | Output structured JSON instead of interactive output. Intended for automation, CI pipelines, and AI agent integrations. See each command section for the exact schema. Only the JSON goes to stdout, everything else to stderr; a run that cannot start answers `{ "error": "…" }`. |
 | `-D, --save-dev` | off | `add` | Install the package as a dev dependency (`devDependencies`). |

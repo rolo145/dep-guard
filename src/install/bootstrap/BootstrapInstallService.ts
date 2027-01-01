@@ -8,6 +8,8 @@
  */
 import { BootstrapInstallRunner } from "./BootstrapInstallRunner";
 import { BootstrapInstallConfirmation } from "./BootstrapInstallConfirmation";
+import { ScfwCoverageService } from "../scfw/ScfwCoverageService";
+import { allowOtherSources } from "../../utils/npm";
 import { LockfileCheckService } from "../lockfile/LockfileCheckService";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { InstallationFailureError } from "../../errors";
@@ -23,11 +25,13 @@ export class BootstrapInstallService {
   private readonly runner: BootstrapInstallRunner;
   private readonly confirmation: BootstrapInstallConfirmation;
   private readonly lockfile: LockfileCheckService;
+  private readonly coverage: ScfwCoverageService | null;
 
   constructor(context: IExecutionContext, useNpmFallback: boolean) {
     this.runner = new BootstrapInstallRunner(context, useNpmFallback);
     this.confirmation = new BootstrapInstallConfirmation(context, useNpmFallback);
     this.lockfile = new LockfileCheckService(context);
+    this.coverage = useNpmFallback ? null : new ScfwCoverageService(context);
   }
 
   /**
@@ -44,10 +48,17 @@ export class BootstrapInstallService {
   async run(): Promise<ServiceResult> {
     this.confirmation.showHeader();
 
-    const shouldRun = await this.confirmation.confirmRun(await this.lockfile.areAgesFine());
+    const areAgesFine = await this.lockfile.areAgesFine();
+    const gap = this.coverage?.findGap();
+    if (gap) this.coverage?.showGap(gap);
+
+    const isFine = areAgesFine && !gap;
+    const shouldRun = await this.confirmation.confirmRun(isFine);
     if (!shouldRun) {
       return null;
     }
+    // Yes was said to what is listed, so npm may take it from there
+    if (!areAgesFine) allowOtherSources();
 
     const spinner = this.confirmation.showProgress();
     const result = this.runner.run();

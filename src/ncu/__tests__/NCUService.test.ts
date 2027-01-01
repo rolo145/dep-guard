@@ -277,7 +277,7 @@ describe("NCUService", () => {
 
     it("doesn't blame the registry for what npm's min-release-age holds back", async () => {
       npm.hasSetting.mockReturnValueOnce(true);
-      npm.ask.mockImplementation((args: string[]) => args[1] === "vue" ? "3.5.0" : null);
+      npm.ask.mockImplementation((args: string[]) => args.includes("vue") ? "3.5.0" : null);
       mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set() });
 
       await service.loadUpdates();

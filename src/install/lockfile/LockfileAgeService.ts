@@ -7,7 +7,8 @@
  * @module install/lockfile/LockfileAgeService
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import { findLeftOut, isInstalled, type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
+import { getSpecs, type PackageJson } from "../../context/PackageJsonReader";
+import { findLeftOut, isInstalled, type LockedEntry, type Lockfile, readLockfile, readManifests } from "../../context/lockfile";
 import { NPM_REGISTRY_URL, MAX_CONCURRENT_LOOKUPS, REGISTRY_TIMEOUT_MS } from "../../constants/network";
 import { getPackageUrl } from "../../ncu/registry";
 
@@ -39,6 +40,11 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
 
 const PACKAGE = /^(?:@[\w.~-]+\/)?[\w.~-]+$/;
 
+/** An address of a package: git, a URL or an archive. A folder is the project's own. */
+const isOutside = (spec: string): boolean =>
+  /^(?:git|github|gitlab|bitbucket|gist|https?)[+:]/i.test(spec) || /^[\w.-]+@[\w.-]+:/.test(spec) ||
+  /^[\w.-]+\/[\w.-]+(?:#.*)?$/.test(spec) || /^(?!npm:|workspace:|catalog:).*\.(?:tgz|tar|tar\.gz)$/i.test(spec);
+
 /** After this many packages without an answer the rest isn't asked for */
 const MAX_FAILURES = 10;
 
@@ -59,17 +65,18 @@ export class LockfileAgeService {
    * Checks the versions in the lockfile against the safety buffer
    *
    * @param onlyMissing - Leave out what is in node_modules already: installing something else brings nothing new there
-   * @returns What was found, null without a lockfile
    * @throws Error when the lockfile can't be read
    */
-  async check(onlyMissing: boolean = false): Promise<LockfileAges | null> {
+  async check(onlyMissing: boolean = false): Promise<LockfileAges> {
     const lockfile = readLockfile();
-    if (!lockfile) return null;
-
-    const { packages } = lockfile;
+    const { packages, root } = lockfile;
     const leftOut = onlyMissing ? findLeftOut(lockfile) : new Set<string>();
+    const aliases = this.findAliases(packages);
     const byName = new Map<string, Set<string>>();
     const elsewhere = new Map<string, Set<string>>();
+    const addElsewhere = (source: string, name: string): void => {
+      elsewhere.set(source, (elsewhere.get(source) ?? new Set()).add(name));
+    };
     Object.entries(packages).forEach(([path, entry]) => {
       // Folders of this project, and what comes inside another package and is as old as that one
       if (!path.includes("node_modules/") || entry.link || this.isBundled(path, packages)) return;
@@ -78,11 +85,21 @@ export class LockfileAgeService {
 
       const locked = this.getLockedVersion(path, entry);
       if (!locked) {
-        const source = this.getSource(entry.resolved ?? entry.version ?? "an unknown place");
-        elsewhere.set(source, (elsewhere.get(source) ?? new Set()).add(this.getName(path)));
+        addElsewhere(this.getSource(entry.resolved ?? entry.version ?? "an unknown place"), this.getName(path));
         return;
       }
+      // Installed under a name nobody gave it, it would pass for another package
+      if (locked.name !== this.getName(path) && !aliases.has(`${this.getName(path)} ${locked.name}`)) {
+        addElsewhere(`another package, ${locked.name}`, this.getName(path));
+      }
       byName.set(locked.name, (byName.get(locked.name) ?? new Set()).add(locked.version));
+    });
+
+    // What package.json asks for can be missing in the lockfile, or there is none
+    const named = new Set([...elsewhere.values()].flatMap((names) => [...names]));
+    readManifests(root).flatMap(getSpecs).filter(([name, spec]) => isOutside(spec) && !named.has(name)).forEach(([name, spec]) => {
+      const path = `node_modules/${name}`;
+      if (!(onlyMissing && path in packages && isInstalled(lockfile, path))) addElsewhere(this.getSource(spec), name);
     });
 
     const ages: LockfileAges = {
@@ -119,6 +136,15 @@ export class LockfileAgeService {
       const bundle = above.includes("node_modules/") && packages[above]?.bundleDependencies;
       return bundle === true || (Array.isArray(bundle) && bundle.includes(name));
     });
+  }
+
+  /** Names given in package.json files: "vue-old": "npm:vue@2.7.0" */
+  private findAliases(packages: Lockfile["packages"]): Set<string> {
+    const specs = Object.values(packages).flatMap((entry) => getSpecs(entry as PackageJson));
+    return new Set(specs.flatMap(([name, spec]) => {
+      const [, target] = /^npm:((?:@[^/]+\/)?[^@]+)/.exec(spec) ?? [];
+      return target ? [`${name} ${target}`] : [];
+    }));
   }
 
   private getName(path: string): string {

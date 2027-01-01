@@ -49,7 +49,7 @@ export class BootstrapInstallConfirmation {
   async confirmRun(isSafe: boolean = true): Promise<boolean> {
     const confirmed = await withCancellationHandling(() =>
       confirm({
-        message: isSafe ? "Do you want to proceed with fresh install?" : "Install them anyway?",
+        message: isSafe ? "Do you want to proceed with fresh install?" : "Install anyway?",
         default: isSafe,
       }),
     );

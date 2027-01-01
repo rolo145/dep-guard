@@ -7,6 +7,7 @@
  */
 import { confirm } from "@inquirer/prompts";
 import { logger } from "../../logger";
+import { plain } from "../../utils/text";
 import { withCancellationHandling } from "../../errors";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import type { LockfileAges } from "./LockfileAgeService";
@@ -15,7 +16,7 @@ import type { LockfileAges } from "./LockfileAgeService";
 const MAX_SHOWN = 10;
 
 const shorten = (names: readonly string[]): string =>
-  names.length > MAX_SHOWN ? `${names.slice(0, MAX_SHOWN).join(", ")} and ${names.length - MAX_SHOWN} more` : names.join(", ");
+  names.length > MAX_SHOWN ? `${names.slice(0, MAX_SHOWN).map(plain).join(", ")} and ${names.length - MAX_SHOWN} more` : names.map(plain).join(", ");
 
 /**
  * Handles what the user sees of the lockfile check.
@@ -45,11 +46,11 @@ export class LockfileAgeConfirmation {
 
     // Could be a fork of yours, and could be what someone slipped into the lockfile
     Object.entries(elsewhere).forEach(([source, names]) => {
-      logger.warning(`Not from the public npm registry but from ${source}, so the age was not checked: ${shorten(names)}`);
+      logger.warning(`Not from the public npm registry but from ${plain(source)}, so the age was not checked: ${shorten(names)}`);
     });
     if (tooNew.length) {
       logger.warning(`package-lock.json holds versions less than ${days} days old, and npm installs them as they are:`);
-      tooNew.forEach(({ spec, publishedAt }) => logger.info(`  • ${spec} (published ${publishedAt.slice(0, 10)})`));
+      tooNew.forEach(({ spec, publishedAt }) => logger.info(`  • ${plain(spec)} (published ${plain(publishedAt.slice(0, 10))})`));
     }
     if (unknown.length) {
       logger.warning(`The registry didn't say how old these versions are: ${shorten(unknown)}`);

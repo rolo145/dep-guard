@@ -1,7 +1,8 @@
 import fs from "fs";
+import os from "os";
 import { join, relative } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findLeftOut, getLockedVersion, isInstalled, type Lockfile, readLockfile } from "../lockfile";
+import { findLeftOut, getLockedVersion, isInstalled, type Lockfile, readLockfile, readManifests } from "../lockfile";
 
 const { npm } = vi.hoisted(() => ({ npm: { root: "" as string | null, hasSetting: false } }));
 vi.mock("../../utils/npm", () => ({ askNpm: () => npm.root, hasNpmSetting: () => npm.hasSetting }));
@@ -46,9 +47,12 @@ describe("readLockfile()", () => {
     expect(vue()).toBe("3.0.0");
   });
 
-  it("gives null only when there is nothing installed either", () => {
+  it("has no packages only when there is nothing installed either", () => {
     give({});
-    expect(readLockfile()).toBeNull();
+    expect(readLockfile()).toMatchObject({ packages: {}, installed: {} });
+
+    give({ "yarn.lock": "" });
+    expect(() => readLockfile()).toThrow("yarn.lock");
 
     give({ node_modules: "" });
     expect(() => readLockfile()).toThrow("there is no package-lock.json");
@@ -155,5 +159,31 @@ describe("readLockfile()", () => {
 
       expect(find({ "node_modules/p": { optional: true, os: ["amiga"] } })).toStrictEqual([]);
     });
+  });
+
+  it.each(["node_modules", "node_modules/@scope", "packages/app", ""])("doesn't let an entry named %j hide everything in it", (path) => {
+    const packages = { [path]: { optional: true, os: ["amiga"] }, "node_modules/@scope/p": { optional: true }, "node_modules/vue": {} };
+
+    expect(findLeftOut({ packages, installed: {}, root: "", here: "" }).size).toBe(0);
+  });
+
+  it("doesn't leave out what is inside a package for another system without being optional", () => {
+    const packages = { "node_modules/p": { optional: true, os: ["amiga"] }, "node_modules/p/node_modules/vue": {} };
+
+    expect([...findLeftOut({ packages, installed: {}, root: "", here: "" })]).toStrictEqual(["node_modules/p"]);
+  });
+
+  it("reads the package.json of every workspace", () => {
+    const root = fs.mkdtempSync(join(os.tmpdir(), "dep-guard-"));
+    const write = (folder: string, data: object): void => {
+      fs.mkdirSync(join(root, folder), { recursive: true });
+      fs.writeFileSync(join(root, folder, "package.json"), JSON.stringify(data));
+    };
+    write("", { name: "all", workspaces: ["packages/*"] });
+    write("packages/a", { name: "a" });
+    write("packages/b", { name: "b" });
+
+    expect(readManifests(root).map(({ name }) => name).sort()).toStrictEqual(["a", "all", "b"]);
+    fs.rmSync(root, { recursive: true });
   });
 });

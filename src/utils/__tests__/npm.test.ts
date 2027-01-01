@@ -1,6 +1,8 @@
 import spawn from "cross-spawn";
 import { describe, expect, it, vi } from "vitest";
-import { askNpm, hasNpmSetting } from "../npm";
+import { allowOtherSources, askNpm, getSourceLimits, hasNpmSetting } from "../npm";
+
+vi.mock("../programs", () => ({ findProgram: (name: string) => name, getSafeEnv: () => ({}) }));
 
 vi.mock("cross-spawn", () => ({ default: { sync: vi.fn() } }));
 const answer = (stdout: string, status = 0): void => {
@@ -39,4 +41,12 @@ describe("hasNpmSetting()", () => {
 
     expect(hasNpmSetting(["os"])).toBeTruthy();
   });
+});
+
+it("lets npm take packages a dependency wants from elsewhere only after a Yes", () => {
+  expect(getSourceLimits()).toStrictEqual(["--allow-git=root", "--allow-remote=root"]);
+
+  allowOtherSources();
+
+  expect(getSourceLimits()).toStrictEqual([]);
 });

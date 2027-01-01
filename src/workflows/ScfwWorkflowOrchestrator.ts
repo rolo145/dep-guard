@@ -7,6 +7,8 @@
  *
  * @module workflows/ScfwWorkflowOrchestrator
  */
+import { PrerequisiteError } from "../errors";
+import { ScfwCoverageService } from "../install/scfw/ScfwCoverageService";
 import type { ScriptOptions } from "../args/types";
 import { ArgumentValidator } from "../args/ArgumentValidator";
 import { ExecutionContextFactory } from "../context/ExecutionContextFactory";
@@ -17,6 +19,8 @@ import { writeJson } from "../utils/stdout";
 import chalk from "chalk";
 
 export interface ScfwWorkflowOptions {
+  /** Install also what scfw can't check */
+  allowUnchecked?: boolean;
   /** Package specifications to install, e.g. ["lodash@4.17.21", "chalk@5.0.0"] */
   packageSpecs: string[];
   /** Use npm install instead of scfw */
@@ -33,6 +37,8 @@ export interface ScfwJsonOutput {
   success: boolean;
   packages: string[];
   error: string | null;
+  /** Why scfw could not check it; only when --allow-unchecked let it through, or npm did it without scfw */
+  unchecked: string | null;
 }
 
 export interface ScfwWorkflowResult {
@@ -63,7 +69,7 @@ export class ScfwWorkflowOrchestrator {
 
     if (packageSpecs.length === 0) {
       if (json) {
-        const output: ScfwJsonOutput = { success: false, packages: [], error: "No packages specified" };
+        const output: ScfwJsonOutput = { success: false, packages: [], error: "No packages specified", unchecked: null };
         writeJson(output);
       } else {
         logger.error("No packages specified");
@@ -76,7 +82,7 @@ export class ScfwWorkflowOrchestrator {
       const error = this.findSpecError(spec);
       if (error) {
         if (json) {
-          const output: ScfwJsonOutput = { success: false, packages: [], error };
+          const output: ScfwJsonOutput = { success: false, packages: [], error, unchecked: null };
           writeJson(output);
         } else {
           logger.error(error);
@@ -90,6 +96,7 @@ export class ScfwWorkflowOrchestrator {
 
     let success: boolean;
     let errorMessage: string | null = null;
+    let unchecked: string | null = useNpmFallback ? "scfw is not installed" : null;
 
     try {
       if (useNpmFallback) {
@@ -97,6 +104,12 @@ export class ScfwWorkflowOrchestrator {
         const result = runner.install(packageSpecs);
         success = result.success;
       } else {
+        const coverage = new ScfwCoverageService(context);
+        unchecked = coverage.findGap(packageSpecs);
+        if (unchecked) {
+          coverage.showGap(unchecked);
+          if (!this.options.allowUnchecked) throw new PrerequisiteError(`scfw can't check this, nothing was installed: ${unchecked}. Use --allow-unchecked to install it anyway`);
+        }
         const runner = new SCFWRunner(context);
         const result = runner.install(packageSpecs);
         success = result.success;
@@ -111,6 +124,7 @@ export class ScfwWorkflowOrchestrator {
         success,
         packages: packageSpecs,
         error: success ? null : (errorMessage ?? "Installation failed"),
+        unchecked,
       };
       writeJson(output);
       return { exitCode: success ? 0 : 1 };

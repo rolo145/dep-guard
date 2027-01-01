@@ -4,6 +4,8 @@ vi.mock("cross-spawn", () => ({
   default: { sync: vi.fn() },
 }));
 
+vi.mock("../programs", () => ({ findProgram: (name: string) => name === "missing" ? null : name, getSafeEnv: () => ({}) }));
+
 import { tryRunCommand, runWithOutput } from "../command";
 import spawn from "cross-spawn";
 
@@ -23,7 +25,7 @@ describe("command utilities", () => {
       expect(spawnSync).toHaveBeenCalledWith(
         "npm",
         ["install", "lodash"],
-        { stdio: "inherit" }
+        { stdio: "inherit", env: {} }
       );
     });
 
@@ -76,7 +78,7 @@ describe("command utilities", () => {
       const customOptions = { stdio: "pipe" as const, cwd: "/tmp" };
       tryRunCommand("npm", ["test"], customOptions);
 
-      expect(spawnSync).toHaveBeenCalledWith("npm", ["test"], customOptions);
+      expect(spawnSync).toHaveBeenCalledWith("npm", ["test"], { ...customOptions, env: {} });
     });
 
     it("handles empty args array", () => {
@@ -87,7 +89,7 @@ describe("command utilities", () => {
       expect(spawnSync).toHaveBeenCalledWith(
         "node",
         [],
-        { stdio: "inherit" }
+        { stdio: "inherit", env: {} }
       );
       expect(result).toBeTruthy();
     });
@@ -100,7 +102,7 @@ describe("command utilities", () => {
       expect(spawnSync).toHaveBeenCalledWith(
         "git",
         ["commit", "-m", "test message", "--no-verify"],
-        { stdio: "inherit" }
+        { stdio: "inherit", env: {} }
       );
     });
 
@@ -112,7 +114,7 @@ describe("command utilities", () => {
       expect(spawnSync).toHaveBeenCalledWith(
         "echo",
         ["hello world", "foo=bar", "--flag=value"],
-        { stdio: "inherit" }
+        { stdio: "inherit", env: {} }
       );
     });
   });
@@ -126,7 +128,7 @@ describe("command utilities", () => {
       expect(spawnSync).toHaveBeenCalledWith(
         "npm",
         ["--version"],
-        { stdio: "pipe", encoding: "utf-8" }
+        { stdio: "pipe", encoding: "utf-8", env: {} }
       );
     });
 
@@ -200,5 +202,10 @@ describe("command utilities", () => {
         'Failed to spawn "npq": spawn npq ENOENT'
       );
     });
+  });
+
+  it("says so when a program is only in the project or nowhere", () => {
+    expect(() => tryRunCommand("missing", [])).toThrow("not found on PATH outside the project");
+    expect(spawnSync).not.toHaveBeenCalled();
   });
 });

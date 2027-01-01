@@ -47,6 +47,7 @@ Options:
   --allow-npm-install       Use npm install fallback when scfw is not available
   -D, --save-dev            Add as dev dependency [add only]
   --dry-run                 Show available updates without installing [update only]
+  --allow-unchecked         Go on when something can't be checked, instead of failing [npq, scfw, update --dry-run]
   --json                    Output results as JSON [npq, scfw, quality, update --dry-run]
   --lint <script>           Lint script name (default: "${DEFAULT_SCRIPTS.lint}") [update, quality]
   --typecheck <script>      Type check script name (default: "${DEFAULT_SCRIPTS.typecheck}") [update, quality]

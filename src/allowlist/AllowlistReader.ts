@@ -24,19 +24,42 @@ function stripAnsi(text: string): string {
   return text.replace(/[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d\/#&.:=?%@~_]*)*)?\u0007)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-ntqry=><~]))/g, "");
 }
 
+/** How much a pattern has to say before its first "*", not counting the category ("Package Health - ") */
+const MIN_FIXED = 8;
+
+const isNarrow = (pattern: string): boolean => pattern.split("*")[0].split(" - ").at(-1)!.trim().length >= MIN_FIXED;
+
 /**
- * Tests whether a message matches a glob-style pattern.
- * Supports * as a wildcard that matches any sequence of characters.
+ * Whether a finding may be accepted in advance by a pattern
  *
- * Consecutive wildcards are collapsed to prevent catastrophic backtracking
- * on long strings that don't match (ReDoS mitigation).
+ * A skipped check says nothing, so there is nothing to accept. Known vulnerabilities and malware only word by word: a
+ * pattern would also cover those found later.
+ */
+function canMatch(message: string, pattern: string): boolean {
+  if (/^NOT EVALUATED: /i.test(message)) return false;
+  return !pattern.includes("*") || (isNarrow(pattern) && !/vulnerabilit|malicious|malware/i.test(message));
+}
+
+/**
+ * Matches a message against a pattern where "*" stands for any text, ignoring case
  */
 function matchesGlobPattern(message: string, pattern: string): boolean {
-  // Escape all regex special chars except *
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  // Replace * with .*, then collapse consecutive .* to a single .*
-  const regexStr = "^" + escaped.replace(/\*/g, ".*").replace(/(\.\*)+/g, ".*") + "$";
-  return new RegExp(regexStr, "i").test(message);
+  if (!canMatch(message, pattern)) return false;
+
+  // Piece by piece, so no pattern can take long
+  const [first, ...others] = pattern.toLowerCase().split("*");
+  const text = message.toLowerCase();
+  const last = others.pop();
+  if (last === undefined) return text === first;
+  if (!text.startsWith(first)) return false;
+
+  let at = first.length;
+  for (const piece of others) {
+    const found = text.indexOf(piece, at);
+    if (found === -1) return false;
+    at = found + piece.length;
+  }
+  return text.length - last.length >= at && text.endsWith(last);
 }
 
 /**
@@ -64,7 +87,7 @@ export class AllowlistReader {
     }
     try {
       const content = readFileSync(filePath, "utf-8");
-      return JSON.parse(content) as AllowlistFile;
+      return (JSON.parse(content) ?? {}) as AllowlistFile;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       process.stderr.write(`dep-guard: warning: could not parse ${FILES.ALLOWLIST}: ${reason}\n`);
@@ -78,7 +101,8 @@ export class AllowlistReader {
    * @param packageName - Package name without version (e.g. "lodash")
    */
   getPatternsFor(packageName: string): string[] {
-    return this.allowlist[packageName] ?? [];
+    const patterns = Object.hasOwn(this.allowlist, packageName) ? this.allowlist[packageName] : [];
+    return Array.isArray(patterns) ? patterns.filter((pattern) => typeof pattern === "string") : [];
   }
 
   /**

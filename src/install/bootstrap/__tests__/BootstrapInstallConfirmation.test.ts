@@ -272,6 +272,6 @@ describe("BootstrapInstallConfirmation", () => {
 
     await new BootstrapInstallConfirmation({} as IExecutionContext, false).confirmRun(false);
 
-    expect(confirm).toHaveBeenCalledWith({ message: "Install them anyway?", default: false });
+    expect(confirm).toHaveBeenCalledWith({ message: "Install anyway?", default: false });
   });
 });

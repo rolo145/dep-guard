@@ -5,6 +5,7 @@ import { VersionAnalyzer } from "./VersionAnalyzer";
 import { PromptChoiceBuilder } from "./PromptChoiceBuilder";
 import { NCUConfirmation } from "./NCUConfirmation";
 import { NCURegistryService } from "./NCURegistryService";
+import { getSpecs } from "../context/PackageJsonReader";
 import { NCURunner } from "./NCURunner";
 import { CLIError } from "../errors";
 import { REGISTRY_TIMEOUT_MS } from "../constants/network";
@@ -30,8 +31,9 @@ export class NCUService {
   }
 
   async loadUpdates(): Promise<Record<string, string>> {
+    const outside = new Map(getSpecs(this.context.raw).filter(([, spec]) => !VersionAnalyzer.isRegistrySpec(spec)));
     const spinner = this.confirmation.showQueryingUpdates();
-    const { updates, answered } = await this.runner.loadUpdates();
+    const { updates, answered } = await this.runner.loadUpdates((name) => !outside.has(name));
     spinner.stop();
 
     const asked = Object.entries(this.context.allDependencies).filter(([, spec]) => VersionAnalyzer.isRegistrySpec(spec) && VersionAnalyzer.hasVersion(spec)).map(([name]) => name);
@@ -41,6 +43,7 @@ export class NCUService {
     }
     if (this.unanswered.length) this.confirmation.showUnanswered(this.unanswered);
 
+    outside.forEach((spec, name) => this.confirmation.showLeftOut(name, spec));
     return this.leaveOutOtherSources(updates);
   }
 
@@ -54,7 +57,7 @@ export class NCUService {
     const limits = ["--fetch-retries=0", `--fetch-timeout=${REGISTRY_TIMEOUT_MS}`];
     let failures = 0;
     return names.filter((name) => {
-      const isAnswered = failures < 2 && askNpm(["view", name, "version", ...limits]) !== null;
+      const isAnswered = failures < 2 && askNpm(["view", ...limits, "--", name, "version"]) !== null;
       if (!isAnswered) failures += 1;
       return !isAnswered;
     });

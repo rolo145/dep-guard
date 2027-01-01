@@ -17,6 +17,8 @@ import { runWithOutput } from "../../utils/command";
 import { ERROR_ON_BLOCK, requireWorkingScfw, saysNotInstalled } from "./blocking";
 import { ArgumentValidator } from "../../args/ArgumentValidator";
 import { markInstallStarted } from "../../errors";
+import { getSourceLimits } from "../../utils/npm";
+import { withoutControl } from "../../utils/text";
 
 export interface SCFWInstallResult {
   packageSpecs: string[];
@@ -60,6 +62,7 @@ export class SCFWRunner {
       "--ignore-scripts",
       "--before",
       before,
+      ...getSourceLimits(),
     ];
 
     // Without either npm leaves a package where package.json has it
@@ -93,7 +96,7 @@ export class SCFWRunner {
     // Not only the exit code: some ways of not installing still end with 0
     const blocked = saysNotInstalled(output);
 
-    if (output) console.log(output);
+    if (output) console.log(withoutControl(output));
 
     return {
       packageSpecs,

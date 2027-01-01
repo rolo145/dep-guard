@@ -9,6 +9,7 @@ import fs from "fs";
 import { isAbsolute, join, relative } from "path";
 import { FILES } from "../constants/files";
 import { askNpm, hasNpmSetting } from "../utils/npm";
+import type { PackageJson } from "./PackageJsonReader";
 
 /** One package in the lockfile, as npm writes it */
 export interface LockedEntry {
@@ -21,6 +22,10 @@ export interface LockedEntry {
   optional?: boolean;
   os?: string[];
   cpu?: string[];
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
   /** A folder of this project */
   link?: boolean;
   /** Packages that come inside this one */
@@ -76,22 +81,38 @@ function readInstalled(root: string): Record<string, LockedEntry> {
 /**
  * Reads what npm starts from: its lockfile or, without one, what is in node_modules
  *
- * @returns Null when there is neither, so npm looks everything up
+ * @returns No packages when there is neither, so npm looks everything up
  * @throws Error when it can't be read, or is from npm 6 and older, which has no list of packages
  */
-export function readLockfile(): Lockfile | null {
+export function readLockfile(): Lockfile {
   const root = findRoot();
-  const file = [FILES.NPM_SHRINKWRAP_JSON, FILES.PACKAGE_LOCK_JSON, FILES.INSTALLED_LOCK_JSON]
-    .find((name) => fs.existsSync(join(root, name)));
+  const find = (names: string[]): string | undefined => names.find((name) => fs.existsSync(join(root, name)));
+  const own = find([FILES.NPM_SHRINKWRAP_JSON, FILES.PACKAGE_LOCK_JSON]);
+  if (!own && find([FILES.YARN_LOCK])) throw new Error("there is no package-lock.json, and npm takes versions and addresses from yarn.lock");
 
-  if (!file) {
-    if (fs.existsSync(join(root, FILES.NODE_MODULES))) {
-      throw new Error("there is no package-lock.json, and node_modules doesn't say what npm put there");
+  const file = own ?? find([FILES.INSTALLED_LOCK_JSON]);
+  if (!file && find([FILES.NODE_MODULES])) throw new Error("there is no package-lock.json, and node_modules doesn't say what npm put there");
+
+  const here = relative(root, process.cwd()).replaceAll("\\", "/");
+  return { packages: file ? readPackages(root, file) : {}, installed: readInstalled(root), root, here };
+}
+
+/**
+ * Reads the package.json of the project and of its workspaces
+ */
+export function readManifests(root: string): PackageJson[] {
+  const read = (folder: string): PackageJson[] => {
+    try {
+      return [JSON.parse(fs.readFileSync(join(folder, FILES.PACKAGE_JSON), "utf8")) as PackageJson];
+    } catch {
+      return [];
     }
-    return null;
-  }
-
-  return { packages: readPackages(root, file), installed: readInstalled(root), root, here: relative(root, process.cwd()).replaceAll("\\", "/") };
+  };
+  const [project] = read(root);
+  const { workspaces } = (project ?? {}) as { workspaces?: string[] | { packages?: string[] } };
+  const patterns = (Array.isArray(workspaces) ? workspaces : workspaces?.packages ?? []).filter((pattern) => !pattern.startsWith("!"));
+  const folders = patterns.length ? fs.globSync(patterns, { cwd: root, exclude: (name) => String(name).endsWith("node_modules") }) : [];
+  return [...project ? [project] : [], ...folders.flatMap((folder) => read(join(root, folder)))];
 }
 
 /** A git address with the whole commit; a branch could be something else tomorrow */
@@ -134,6 +155,9 @@ function isForOtherSystem({ optional, os, cpu }: LockedEntry): boolean {
   return Boolean(optional) && !(fits(os, process.platform) && fits(cpu, process.arch));
 }
 
+/** Ends with the folder of one package, which can be in a scope */
+const PACKAGE_PATH = /(?:^|\/)node_modules\/(?:@[^/]+\/)?[^/@][^/]*$/;
+
 /**
  * Finds what npm leaves out on this computer: optional packages for another system, and what is inside them
  *
@@ -142,10 +166,11 @@ function isForOtherSystem({ optional, os, cpu }: LockedEntry): boolean {
  * @returns Paths of the packages; none when settings make npm install for another system or regardless of it
  */
 export function findLeftOut({ packages }: Lockfile): Set<string> {
-  const others = Object.keys(packages).filter((path) => isForOtherSystem(packages[path]));
+  // Only the path of a package: an entry named "node_modules" would hide everything.
+  const others = Object.keys(packages).filter((path) => PACKAGE_PATH.test(path) && isForOtherSystem(packages[path]));
   if (!others.length || hasNpmSetting(["os", "cpu", "libc", "force"])) return new Set();
 
-  return new Set(Object.keys(packages).filter((path) => others.some((other) => path === other || path.startsWith(`${other}/`))));
+  return new Set(Object.keys(packages).filter((path) => others.some((other) => path === other || (packages[path].optional && path.startsWith(`${other}/`)))));
 }
 
 /**

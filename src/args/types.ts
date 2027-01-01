@@ -25,6 +25,8 @@ export interface CliOptions {
   scripts: ScriptOptions;
   /** Allow npm install fallback when scfw is not available */
   allowNpmInstall: boolean;
+  /** Go on when something can't be checked, for commands that don't ask */
+  allowUnchecked?: boolean;
   /** Package specifications for add command (optional) */
   packages?: string[];
   /** Add as dev dependency (optional, for add command) */

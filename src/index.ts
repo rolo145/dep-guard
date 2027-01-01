@@ -7,6 +7,7 @@ import { QualityWorkflowOrchestrator } from "./workflows/QualityWorkflowOrchestr
 import { ScriptValidator } from "./quality/ScriptValidator";
 import { ArgumentParser, CLIHelper, PrerequisiteValidator, SubcommandParser } from "./args";
 import { ArgumentValidator } from "./args/ArgumentValidator";
+import { allowProjectSettings } from "./workflows/projectSettingsGuard";
 import { reserveStdoutForJson } from "./utils/stdout";
 import { describeCancelled, EXIT_CODE_CANCELLED, exitWithError, handleFatalError } from "./errors";
 
@@ -57,6 +58,14 @@ function setupGracefulShutdown(): void {
   const parser = new ArgumentParser(args, subcommand);
 
   const options = parser.parseOrExit();
+
+  // Before anything asks npm or a registry. quality only runs the project's scripts.
+  if (subcommand !== "quality" && !await allowProjectSettings({
+    canAsk: !["npq", "scfw"].includes(subcommand) && !options.dryRun,
+    isAllowed: options.allowUnchecked ?? false,
+  })) {
+    process.exit(0);
+  }
 
   // npq, quality, and update --dry-run don't shell out to scfw, so skip the check.
   const skipPrerequisiteCheck =
@@ -185,6 +194,7 @@ function setupGracefulShutdown(): void {
       days: options.days,
       scripts: options.scripts,
       json: options.json ?? false,
+      allowUnchecked: options.allowUnchecked ?? false,
     });
     const result = await orchestrator.execute();
     process.exit(result.exitCode);

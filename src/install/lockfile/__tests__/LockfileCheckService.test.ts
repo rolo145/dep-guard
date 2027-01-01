@@ -18,6 +18,9 @@ vi.mock("../LockfileAgeConfirmation", () => ({
   },
 }));
 
+const allowOtherSources = vi.hoisted(() => vi.fn());
+vi.mock("../../../utils/npm", () => ({ allowOtherSources }));
+
 const { LockfileCheckService } = await import("../LockfileCheckService");
 const service = new LockfileCheckService({} as IExecutionContext);
 
@@ -34,10 +37,7 @@ it.each([true, false])("says whether the ages are fine: %s", async (isFine) => {
   expect(check).toHaveBeenCalledWith(false);
 });
 
-it("is fine without a lockfile, and not when it can't be checked", async () => {
-  check.mockResolvedValue(null);
-  expect(await service.areAgesFine()).toBeTruthy();
-
+it("is not fine when it can't be checked", async () => {
   check.mockRejectedValue(new Error("could not read package-lock.json"));
   expect(await service.areAgesFine()).toBeFalsy();
   expect(ui.showAgesNotChecked).toHaveBeenCalledWith("could not read package-lock.json");
@@ -64,4 +64,14 @@ it("says it differently when nothing could be checked", async () => {
   ui.showAges.mockReturnValue(false);
   await service.allowOthers();
   expect(ui.confirmOthers).toHaveBeenLastCalledWith(false);
+});
+
+it("lets npm go elsewhere only after a Yes", async () => {
+  ui.showAges.mockReturnValue(false);
+  await service.allowOthers();
+  expect(allowOtherSources).not.toHaveBeenCalled();
+
+  ui.confirmOthers.mockResolvedValue(true);
+  await service.allowOthers();
+  expect(allowOtherSources).toHaveBeenCalledOnce();
 });

@@ -9,6 +9,7 @@
 import type { PackageSelection } from "../../ncu";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { SCFWRunner } from "./SCFWRunner";
+import { ScfwCoverageService } from "./ScfwCoverageService";
 import { SCFWConfirmation } from "./SCFWConfirmation";
 import { InstallationFailureError } from "../../errors";
 
@@ -20,6 +21,7 @@ import { InstallationFailureError } from "../../errors";
 export class SCFWService {
   private runner: SCFWRunner;
   private confirmation: SCFWConfirmation;
+  private coverage: ScfwCoverageService;
 
   /**
    * Creates a new SCFWService instance.
@@ -29,6 +31,7 @@ export class SCFWService {
   constructor(context: IExecutionContext) {
     this.runner = new SCFWRunner(context);
     this.confirmation = new SCFWConfirmation();
+    this.coverage = new ScfwCoverageService(context);
   }
 
   /**
@@ -45,6 +48,10 @@ export class SCFWService {
 
     this.confirmation.showHeader();
     this.confirmation.showPackageList(packageSpecs);
+
+    if (!await this.coverage.allowGap(packageSpecs)) {
+      return false;
+    }
 
     const shouldInstall = await this.confirmation.confirmInstall();
     if (!shouldInstall) {
