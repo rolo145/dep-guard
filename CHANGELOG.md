@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.3.0] - 2027-01-01
 
 ### Security
 
@@ -10,6 +10,8 @@
 
 - `--json` prints only the JSON on stdout; progress and the output of commands go to stderr. `update --dry-run --json` answers also when there is nothing to update, and `scfw --json` for a package it refuses
 - `update` no longer crashes on an outdated `packageManager` field or optional dependency; neither is offered, and the output says so
+
+[1.3.0]: https://github.com/rolo145/dep-guard/compare/v1.2.1...v1.3.0
 
 ---
 
