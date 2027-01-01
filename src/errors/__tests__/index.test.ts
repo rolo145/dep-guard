@@ -8,7 +8,9 @@ import {
   isPromptCancellation,
   withCancellationHandling,
   isUserCancellation,
+  describeCancelled,
   logCancellation,
+  markInstallStarted,
   handleFatalError,
 } from "../index";
 
@@ -252,6 +254,16 @@ describe("errors module", () => {
     it("converts objects to string", () => {
       expect(() => handleFatalError({ foo: "bar" })).toThrow("process.exit");
       expect(stderrSpy).toHaveBeenCalledWith("\nFatal error: [object Object]\n");
+    });
+  });
+
+  describe("describeCancelled()", () => {
+    it("stops promising that nothing changed once an install has started", () => {
+      expect(describeCancelled()).toBe("No changes were made to your dependencies.");
+
+      markInstallStarted();
+
+      expect(describeCancelled()).toContain("may have changed");
     });
   });
 });

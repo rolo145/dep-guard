@@ -15,6 +15,7 @@ const mockConfirmationInstance = {
   showLeftOut: vi.fn(),
   showPotentialUpdates: vi.fn(),
   showNoSafeUpdates: vi.fn(),
+  showNotChecked: vi.fn(),
   showSafeUpdates: vi.fn(),
   showGroupSummary: vi.fn(),
   promptSelection: vi.fn(),
@@ -22,7 +23,11 @@ const mockConfirmationInstance = {
 
 const mockRegistryInstance = {
   filterUpdatesByAge: vi.fn(),
+  notChecked: [] as string[],
 };
+
+const { askNpm } = vi.hoisted(() => ({ askNpm: vi.fn() }));
+vi.mock("../../utils/command", () => ({ runWithOutput: askNpm }));
 
 vi.mock("../NCURunner", () => ({
   NCURunner: class {
@@ -37,6 +42,7 @@ vi.mock("../NCUConfirmation", () => ({
     showLeftOut = mockConfirmationInstance.showLeftOut;
     showPotentialUpdates = mockConfirmationInstance.showPotentialUpdates;
     showNoSafeUpdates = mockConfirmationInstance.showNoSafeUpdates;
+    showNotChecked = mockConfirmationInstance.showNotChecked;
     showSafeUpdates = mockConfirmationInstance.showSafeUpdates;
     showGroupSummary = mockConfirmationInstance.showGroupSummary;
     promptSelection = mockConfirmationInstance.promptSelection;
@@ -46,6 +52,7 @@ vi.mock("../NCUConfirmation", () => ({
 vi.mock("../NCURegistryService", () => ({
   NCURegistryService: class {
     filterUpdatesByAge = mockRegistryInstance.filterUpdatesByAge;
+    notChecked = mockRegistryInstance.notChecked;
   },
 }));
 
@@ -58,6 +65,7 @@ describe("NCUService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    askNpm.mockReturnValue({ success: true, output: "" });
 
     mockContext = {
       cutoff: new Date(),
@@ -162,6 +170,16 @@ describe("NCUService", () => {
 
       expect(mockConfirmationInstance.showNoSafeUpdates).toHaveBeenCalledWith(7);
     });
+
+    it("blames the registry when it didn't answer, not the age", () => {
+      mockRegistryInstance.notChecked.push("lodash");
+
+      service.showNoSafeUpdates(7);
+
+      expect(mockConfirmationInstance.showNotChecked).toHaveBeenCalledWith(["lodash"]);
+      expect(mockConfirmationInstance.showNoSafeUpdates).not.toHaveBeenCalled();
+      mockRegistryInstance.notChecked.pop();
+    });
   });
 
   describe("showSafeUpdates()", () => {
@@ -217,6 +235,37 @@ describe("NCUService", () => {
 
       expect(mockConfirmationInstance.promptSelection).toHaveBeenCalledWith(choices);
       expect(result).toStrictEqual(selected);
+    });
+  });
+
+  describe("when npm-check-updates finds nothing", () => {
+    beforeEach(() => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({});
+    });
+
+    it.each([
+      ["has the package", { success: true, output: "4.17.21" }],
+      ["doesn't have it", { success: false, output: "npm error code E404" }],
+    ])("believes it when the registry %s", async (_what, answer) => {
+      askNpm.mockReturnValue(answer);
+
+      expect(await service.loadUpdates()).toStrictEqual({});
+    });
+
+    it.each(["ECONNREFUSED", "E429", "E500", "ETIMEDOUT"])("doesn't say up to date after %s", async (code) => {
+      askNpm.mockReturnValue({ success: false, output: `npm error code ${code}` });
+
+      await expect(service.loadUpdates()).rejects.toThrow("The npm registry didn't answer");
+    });
+
+    it("asks nothing when there is something to update or nothing to ask for", async () => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ lodash: "^5.0.0" });
+      await service.loadUpdates();
+      mockRunnerInstance.loadUpdates.mockResolvedValue({});
+      mockContext.allDependencies.lodash = "github:me/lodash";
+      await service.loadUpdates();
+
+      expect(askNpm).not.toHaveBeenCalled();
     });
   });
 });

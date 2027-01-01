@@ -70,7 +70,7 @@ export class CheckExistingPackageStep {
       const action = existing.currentVersion === resolved.version ? "Move" : "Update and move";
       choices.push({
         name: `${action} to ${targetLocation}`,
-        value: "update",
+        value: "move",
         description: `Change from ${existing.location} to ${targetLocation}`,
       });
     }
@@ -115,7 +115,8 @@ export class CheckExistingPackageStep {
       shouldProceed: true,
       package: {
         ...resolved,
-        saveDev,
+        // A plain update leaves it where it is
+        saveDev: action === "move" ? saveDev : existing.location === "devDependencies",
         existing,
       },
     };

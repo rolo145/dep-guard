@@ -23,6 +23,8 @@ export interface VersionResolutionResult {
   tooNew: boolean;
   /** Age of the version in days (if found) */
   ageInDays?: number;
+  /** When the version was published (if found) */
+  publishedAt?: Date;
 }
 
 /**
@@ -133,6 +135,7 @@ export class PackageResolverService {
         version,
         tooNew: !isOldEnough,
         ageInDays,
+        publishedAt: publishDate,
       };
     } catch (error) {
       if (error instanceof RegistryFetchError || error instanceof RegistryParseError) {

@@ -154,7 +154,7 @@ describe("SCFWRunner", () => {
       ]);
     });
 
-    it("omits --save-dev flag when saveDev is false", () => {
+    it("says --save-prod when saveDev is false, so npm moves it out of devDependencies", () => {
       vi.mocked(runWithOutput).mockReturnValueOnce(READY).mockReturnValueOnce({ success: true, output: "" });
 
       runner.install(["typescript@5.0.0"], false);
@@ -169,6 +169,7 @@ describe("SCFWRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        "--save-prod",
       ]);
     });
 
@@ -197,5 +198,14 @@ describe("SCFWRunner", () => {
 
       expect(runWithOutput).toHaveBeenCalledWith("scfw", expect.arrayContaining(["--save-dev"]));
     });
+  });
+
+  it("takes another date when the user accepted a newer version", () => {
+    vi.mocked(runWithOutput).mockReturnValueOnce(READY).mockReturnValueOnce({ success: true, output: "" });
+
+    runner.installSingle("vue@3.5.0", false, "2024-01-09T01:00:00.000Z");
+
+    const args = vi.mocked(runWithOutput).mock.calls[1][1];
+    expect(args[args.indexOf("--before") + 1]).toBe("2024-01-09T01:00:00.000Z");
   });
 });

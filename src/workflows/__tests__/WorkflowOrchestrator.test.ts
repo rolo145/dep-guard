@@ -31,6 +31,7 @@ const mockNCUService = {
   buildChoices: vi.fn(),
   showGroupSummary: vi.fn(),
   promptSelection: vi.fn(),
+  notChecked: ["broken"],
 };
 
 const mockNPQService = {
@@ -58,6 +59,7 @@ vi.mock("../../ncu", () => ({
     buildChoices = mockNCUService.buildChoices;
     showGroupSummary = mockNCUService.showGroupSummary;
     promptSelection = mockNCUService.promptSelection;
+    notChecked = mockNCUService.notChecked;
   },
 }));
 
@@ -186,7 +188,7 @@ describe("WorkflowOrchestrator", () => {
       mockNCUService.buildChoices.mockReturnValue({ grouped: {}, choices: [] });
       mockNCUService.promptSelection.mockResolvedValue(packages);
       mockNPQService.processSelection.mockResolvedValue(packages);
-      mockInstallService.installPackages.mockResolvedValue(undefined);
+      mockInstallService.installPackages.mockResolvedValue(true);
       mockInstallService.reinstall.mockResolvedValue(undefined);
       mockQualityService.runAll.mockResolvedValue({});
       mockQualityService.runBuild.mockResolvedValue(true);
@@ -249,7 +251,7 @@ describe("WorkflowOrchestrator", () => {
       mockNCUService.buildChoices.mockReturnValue({ grouped: {}, choices: [] });
       mockNCUService.promptSelection.mockResolvedValue(packages);
       mockNPQService.processSelection.mockResolvedValue(packages);
-      mockInstallService.installPackages.mockResolvedValue(undefined);
+      mockInstallService.installPackages.mockResolvedValue(true);
       mockInstallService.reinstall.mockResolvedValue(undefined);
       mockQualityService.runAll.mockResolvedValue({});
       mockQualityService.runBuild.mockResolvedValue(true);
@@ -322,7 +324,7 @@ describe("WorkflowOrchestrator", () => {
       }).execute();
 
       expect(result.exitCode).toBe(0);
-      expect(JSON.parse(stdoutSpy.mock.calls[0][0] as string)).toStrictEqual({ updates: [], safetyBufferDays: 7, filteredCount: 0 });
+      expect(JSON.parse(stdoutSpy.mock.calls[0][0] as string)).toStrictEqual({ updates: [], safetyBufferDays: 7, filteredCount: 0, notChecked: ["broken"] });
     });
 
     it("includes correct type labels for each update in JSON output", async () => {
@@ -536,7 +538,7 @@ describe("WorkflowOrchestrator", () => {
       mockNCUService.buildChoices.mockReturnValue({ grouped: {}, choices: [] });
       mockNCUService.promptSelection.mockResolvedValue(packages);
       mockNPQService.processSelection.mockResolvedValue(packages);
-      mockInstallService.installPackages.mockResolvedValue(undefined);
+      mockInstallService.installPackages.mockResolvedValue(true);
       mockInstallService.reinstall.mockResolvedValue(undefined);
       mockQualityService.runAll.mockResolvedValue({});
       mockQualityService.runBuild.mockResolvedValue(true);

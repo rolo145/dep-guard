@@ -107,7 +107,7 @@ describe("AddInstallPackageStep", () => {
 
       expect(result.success).toBeTruthy();
       expect(result.package?.installSuccess).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", false);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", undefined, undefined);
       expect(mockCIInstall.run).toHaveBeenCalled();
     });
 
@@ -129,7 +129,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true, undefined);
     });
 
     it("returns error when package installation fails", async () => {
@@ -198,7 +198,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", false);
+      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", undefined, undefined);
       expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
     });
 
@@ -220,7 +220,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true);
+      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true, undefined);
     });
   });
 
@@ -247,7 +247,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("@vue/cli@5.0.0", true);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("@vue/cli@5.0.0", true, undefined);
     });
   });
 
@@ -278,7 +278,23 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("lodash@4.17.21", false);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("lodash@4.17.21", undefined, undefined);
     });
+  });
+
+  it.each([
+    ["new here, or in optionalDependencies or peerDependencies", { exists: false }, false, undefined],
+    ["in dependencies", { exists: true, location: "dependencies" }, false, undefined],
+    ["moving out of devDependencies", { exists: true, location: "devDependencies" }, false, false],
+    ["for development", { exists: false }, true, true],
+  ] as const)("tells npm where a package goes only when it has to: %s", async (_what, existing, saveDev, flag) => {
+    mockSCFWRunner.installSingle.mockReturnValue({ success: true });
+    mockCIInstall.run.mockResolvedValue(true);
+
+    await new AddInstallPackageStep(mockContext, false).execute({
+      name: "ms", version: "2.1.3", wasSpecified: true, saveDev, existing, npqPassed: true, userConfirmed: true,
+    });
+
+    expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("ms@2.1.3", flag, undefined);
   });
 });

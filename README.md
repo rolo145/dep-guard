@@ -64,7 +64,7 @@ The skill file can be installed from the repository above and invoked as a slash
 📦 **Exact Version Management**
 - All installs use `--save-exact` (no `^` or `~`)
 - Reproducible dependency trees
-- Only versions older than the safety buffer are allowed
+- New versions come in only when they are older than the safety buffer
 
 🤖 **Automation-Friendly**
 - Standalone subcommands for each pipeline stage
@@ -82,8 +82,10 @@ Fresh install of all dependencies from `package.json`:
 
 - Uses `scfw run npm install --ignore-scripts --before <date>`
 - Falls back to `npm install` with the same flags when `--allow-npm-install` is used
-- Applies the safety buffer (default: 7 days)
-- Regenerates `package-lock.json`
+- Applies the safety buffer (default: 7 days) to every version npm looks up, and brings `package-lock.json` in line with `package.json`
+- npm installs what `package-lock.json` already holds as it is, so dep-guard looks up the age of those versions first. When some are too new, or the registry doesn't say, it lists them and asks, with No as the default
+- Versions from elsewhere (git, a URL, another registry) are listed with where they come from, and need a Yes too: their age can't be checked
+- `update` and `add` don't look at the rest of the lockfile: run `install` first on a project or a branch you don't know
 
 ---
 
@@ -93,7 +95,7 @@ Safe dependency updates with multiple guardrails.
 
 **Workflow:**
 1. Check for updates via npm-check-updates
-2. Apply safety buffer (exclude versions < 7 days old)
+2. Apply safety buffer (exclude versions < 7 days old, and never offer a version older than yours)
 3. Group updates by Major / Minor / Patch
 4. Interactive selection
 5. NPQ security validation
@@ -105,7 +107,8 @@ Safe dependency updates with multiple guardrails.
 **Highlights:**
 - Interactive update selection
 - Per-package NPQ validation
-- `--dry-run --json` mode outputs structured update list for automation
+- `--dry-run --json` mode outputs structured update list for automation; `notChecked` names packages left out because the age of their new version could not be checked
+- Packages that are not in the public registry are offered with a warning: their age can't be checked here
 - Aliases (`npm:`), git, file and URL dependencies are listed as skipped: update them by hand
 - User can cancel at any point (Ctrl+C)
 
@@ -117,7 +120,8 @@ Add a new dependency with security validation:
 
 - Resolves user-specified or latest safe version
 - Applies safety buffer (default: 7 days)
-- Detects existing dependencies (update / keep / cancel)
+- Detects existing dependencies (update / move / keep / cancel)
+- A version inside the safety buffer can be taken after a question; what it depends on can then be as new as it is
 - NPQ security validation before install
 - Installs with `--save-exact`
 - Supports dev dependencies via `-D`
@@ -270,6 +274,8 @@ dep-guard <command> [options]
 - `quality` – Run quality checks standalone
 
 ### Options
+
+Values can follow a space or an equals sign (`--days 14`, `--days=14`). Unknown options are refused.
 
 | Flag | Default | Applies to | Description |
 |---|---|---|---|

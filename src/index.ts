@@ -8,12 +8,12 @@ import { ScriptValidator } from "./quality/ScriptValidator";
 import { ArgumentParser, CLIHelper, PrerequisiteValidator, SubcommandParser } from "./args";
 import { ArgumentValidator } from "./args/ArgumentValidator";
 import { reserveStdoutForJson } from "./utils/stdout";
-import { EXIT_CODE_CANCELLED, exitWithError, handleFatalError } from "./errors";
+import { describeCancelled, EXIT_CODE_CANCELLED, exitWithError, handleFatalError } from "./errors";
 
 function setupGracefulShutdown(): void {
   const handleShutdown = (signal: string): void => {
     console.log(`\n\nReceived ${signal}. Shutting down gracefully...`);
-    console.log("No changes were made to your dependencies.");
+    console.log(describeCancelled());
     process.exit(EXIT_CODE_CANCELLED);
   };
 

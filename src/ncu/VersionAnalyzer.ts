@@ -72,6 +72,28 @@ export class VersionAnalyzer {
   }
 
   /**
+   * Checks if a stable version is higher than what package.json says
+   *
+   * A range counts by the highest version it starts from, and a prerelease is lower than its release (5.0.0-rc.1 < 5.0.0).
+   *
+   * @param version - Stable version (e.g., "1.2.3")
+   * @param spec - Version or range (e.g., "^1.2.3", ">=1.2", "5.0.0-rc.1")
+   * @returns True if higher, or if there is no version to compare with (e.g., "latest")
+   */
+  static isNewer(version: string, spec: string): boolean {
+    const next = version.split(".").map(Number);
+    // The end of a range ("<3.0.0", "1.0.0 - 2.0.0") and build metadata say nothing about what the project has
+    const starts = spec.replace(/<=?\s*[\w.-]+/g, "").replace(/\s-\s+\S+/g, "").replace(/\+[\w.-]+/g, "");
+    const mentioned = [...starts.matchAll(/(?<![\w.-])v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.-]+)?/g)];
+
+    return mentioned.every(([, major, minor = "0", patch = "0", prerelease]) => {
+      const now = [major, minor, patch].map(Number);
+      const at = now.findIndex((part, index) => part !== next[index]);
+      return at === -1 ? Boolean(prerelease) : next[at] > now[at];
+    });
+  }
+
+  /**
    * Parses a semantic version string into its component parts
    *
    * Extracts major, minor, and patch numbers from a version string.

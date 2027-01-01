@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LockedEntry } from "../../../context/lockfile";
+import type { IExecutionContext } from "../../../context/IExecutionContext";
+
+const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null } }));
+vi.mock("../../../context/lockfile", () => ({ readLockfile: () => state.packages && { packages: state.packages, here: "" } }));
+
+import { LockfileAgeService } from "../LockfileAgeService";
+
+const OLD = "2026-01-01T00:00:00.000Z";
+const NEW = "2026-12-30T00:00:00.000Z";
+const service = new LockfileAgeService({ cutoff: new Date("2026-12-25T00:00:00Z") } as IExecutionContext);
+const from = (name: string, version: string): LockedEntry =>
+  ({ version, resolved: `https://registry.npmjs.org/${name}/-/${name.split("/").at(-1)}-${version}.tgz` });
+
+/** What the registry knows: times by package. The short metadata has only the last change. */
+const registry = new Map<string, Record<string, string>>();
+const ask = vi.fn(async (url: string, { headers }: { headers: Record<string, string> }) => {
+  const time = registry.get(decodeURIComponent(url.replace("https://registry.npmjs.org/", "")));
+  if (!time) return { ok: false, status: 503 };
+  return { ok: true, json: async () => headers.accept ? { modified: Object.values(time).sort().at(-1) } : { time } };
+});
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", ask);
+  ask.mockClear();
+  registry.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("LockfileAgeService", () => {
+  it("finds a version newer than the buffer, wherever in the tree it is", async () => {
+    registry.set("vue", { "3.5.0": OLD, "3.5.1": NEW }).set("@scope/core", { "1.0.0": NEW });
+    state.packages = {
+      "": { version: "1.0.0" },
+      "node_modules/vue": from("vue", "3.5.0"),
+      "node_modules/other/node_modules/vue": from("vue", "3.5.1"),
+      "node_modules/@scope/core": from("@scope/core", "1.0.0"),
+    };
+
+    expect(await service.check()).toStrictEqual({
+      checked: 3,
+      tooNew: [{ spec: "@scope/core@1.0.0", publishedAt: NEW }, { spec: "vue@3.5.1", publishedAt: NEW }],
+      unknown: [],
+      elsewhere: {},
+    });
+  });
+
+  it("asks once for a package nothing was published in lately", async () => {
+    registry.set("vue", { "3.4.0": OLD, "3.5.0": OLD });
+    state.packages = { "node_modules/vue": from("vue", "3.5.0"), "node_modules/a/node_modules/vue": from("vue", "3.4.0") };
+
+    expect(await service.check()).toMatchObject({ checked: 2, tooNew: [], unknown: [] });
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it("goes by the address, not by the labels beside it", async () => {
+    registry.set("evil", { "6.6.6": NEW });
+    state.packages = { "node_modules/vue": { ...from("evil", "6.6.6"), name: "vue", version: "3.5.0" } };
+
+    expect(await service.check()).toMatchObject({ tooNew: [{ spec: "evil@6.6.6" }] });
+  });
+
+  it("says which versions the registry didn't answer for or doesn't have", async () => {
+    registry.set("vue", { "3.5.0": NEW });
+    state.packages = { "node_modules/vue": from("vue", "3.4.9"), "node_modules/silent": from("silent", "1.0.0") };
+
+    expect(await service.check()).toMatchObject({ tooNew: [], unknown: ["silent@1.0.0", "vue@3.4.9"] });
+  });
+
+  it("leaves out folders of the project and what comes inside another package", async () => {
+    state.packages = {
+      "packages/app": { version: "1.0.0" },
+      "node_modules/app": { resolved: "packages/app", link: true },
+      "node_modules/a": { ...from("a", "1.0.0"), bundleDependencies: ["bundled"] },
+      "node_modules/a/node_modules/bundled": { version: "1.0.0" },
+      "node_modules/a/node_modules/bundled/node_modules/deep": { version: "1.0.0" },
+    };
+    registry.set("a", { "1.0.0": OLD });
+
+    expect(await service.check()).toStrictEqual({ checked: 1, tooNew: [], unknown: [], elsewhere: {} });
+  });
+
+  it("doesn't believe that something is bundled when npm downloads it", async () => {
+    registry.set("vue", { "3.5.0": NEW });
+    const root = { bundleDependencies: ["vue"] };
+    const marked = { ...from("vue", "3.5.0"), inBundle: true };
+    const each: Record<string, LockedEntry & { inBundle?: boolean }>[] = [
+      { "": root, "node_modules/vue": marked },
+      { "packages/app": root, "packages/app/node_modules/vue": { version: "3.5.0" } },
+      { "node_modules/a": { link: true }, "node_modules/a/node_modules/vue": { version: "3.5.0", inBundle: true } },
+    ];
+
+    for (const packages of each) {
+      state.packages = packages;
+      expect(await service.check()).toMatchObject({ tooNew: [{ spec: "vue@3.5.0" }] });
+    }
+  });
+
+  it.each([
+    ["git+ssh://git@github.com/me/fork.git#abc", "github.com"],
+    ["https://npm.example.com/vue/-/vue-3.5.0.tgz", "npm.example.com"],
+    ["file:../vue-3.5.0.tgz", "file:../vue-3.5.0.tgz"],
+    ["https://registry.npmjs.org.example.com/vue/-/vue-3.5.0.tgz", "registry.npmjs.org.example.com"],
+    ["http://registry.npmjs.org/vue/-/vue-3.5.0.tgz", "registry.npmjs.org"],
+    ["https://me@registry.npmjs.org/vue/-/vue-3.5.0.tgz", "registry.npmjs.org"],
+    ["https://registry.npmjs.org/vue/-/vue-3.5.0.tgz?x=.tgz", "registry.npmjs.org"],
+    ["https://registry.npmjs.org/vue/-/vue-3.5.0.tgz/../../../evil/-/evil-1.0.0.tgz", "registry.npmjs.org"],
+    ["https://registry.npmjs.org/vue/-/evil-3.5.0.tgz", "registry.npmjs.org"],
+  ])("takes %s for something else than vue from the registry", async (resolved, source) => {
+    registry.set("vue", { "3.5.0": OLD });
+    state.packages = { "node_modules/vue": { version: "3.5.0", resolved } };
+    const { elsewhere, unknown } = (await service.check())!;
+
+    // Either it isn't an address of the registry, or what is really there is asked for
+    expect(elsewhere[source] ?? unknown).toStrictEqual([elsewhere[source] ? "vue" : "evil@1.0.0"]);
+  });
+
+  it("reads an encoded address of a scoped package", async () => {
+    registry.set("@vue/core", { "3.5.0-rc.1": NEW });
+    state.packages = { "node_modules/@vue/core": { resolved: "https://registry.npmjs.org/@vue%2fcore/-/core-3.5.0-rc.1.tgz" } };
+
+    expect(await service.check()).toMatchObject({ tooNew: [{ spec: "@vue/core@3.5.0-rc.1" }] });
+  });
+
+  describe("when the registry has trouble", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("asks once more", async () => {
+      registry.set("vue", { "3.5.0": OLD });
+      state.packages = { "node_modules/vue": from("vue", "3.5.0") };
+      ask.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+      const checking = service.check();
+      await vi.runAllTimersAsync();
+
+      expect(await checking).toMatchObject({ checked: 1, unknown: [] });
+    });
+
+    it("gives up after a few packages instead of waiting for hundreds", async () => {
+      state.packages = Object.fromEntries(Array.from({ length: 300 }, (_item, index) => [`node_modules/p${index}`, from(`p${index}`, "1.0.0")]));
+      const fresh = new LockfileAgeService({ cutoff: new Date("2026-12-25T00:00:00Z") } as IExecutionContext);
+
+      const checking = fresh.check();
+      await vi.runAllTimersAsync();
+
+      expect((await checking)!.unknown).toHaveLength(300);
+      expect(ask.mock.calls.length).toBeLessThan(100);
+    });
+  });
+
+  it("works with a lockfile without addresses, also for an alias", async () => {
+    registry.set("vue", { "3.5.0": NEW });
+    state.packages = { "node_modules/vue-old": { name: "vue", version: "3.5.0" } };
+
+    expect(await service.check()).toMatchObject({ tooNew: [{ spec: "vue@3.5.0" }] });
+  });
+
+  it("has nothing to say without a lockfile", async () => {
+    state.packages = null;
+
+    expect(await service.check()).toBeNull();
+  });
+});

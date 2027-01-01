@@ -16,6 +16,7 @@ import type { IExecutionContext } from "../../context/IExecutionContext";
 import { runWithOutput } from "../../utils/command";
 import { ERROR_ON_BLOCK, requireWorkingScfw, saysNotInstalled } from "./blocking";
 import { ArgumentValidator } from "../../args/ArgumentValidator";
+import { markInstallStarted } from "../../errors";
 
 export interface SCFWInstallResult {
   packageSpecs: string[];
@@ -44,10 +45,11 @@ export class SCFWRunner {
    * Builds scfw install command arguments with security flags
    *
    * @param packageSpecs - Array of package specs (e.g., ["chalk@5.0.0"])
-   * @param saveDev - Whether to add as dev dependency (optional)
+   * @param saveDev - Dev dependency or not; left out, a package stays where it is
+   * @param before - Newest publish date to accept, instead of the safety buffer's
    * @returns Array of command arguments for scfw
    */
-  private buildInstallArgs(packageSpecs: string[], saveDev: boolean = false): string[] {
+  private buildInstallArgs(packageSpecs: string[], saveDev?: boolean, before: string = this.context.cutoffIso): string[] {
     const args = [
       "run",
       ERROR_ON_BLOCK,
@@ -57,11 +59,12 @@ export class SCFWRunner {
       "--save-exact",
       "--ignore-scripts",
       "--before",
-      this.context.cutoffIso,
+      before,
     ];
 
-    if (saveDev) {
-      args.push("--save-dev");
+    // Without either npm leaves a package where package.json has it
+    if (saveDev !== undefined) {
+      args.push(saveDev ? "--save-dev" : "--save-prod");
     }
 
     return args;
@@ -71,18 +74,20 @@ export class SCFWRunner {
    * Installs packages using scfw with security flags
    *
    * @param packageSpecs - Array of package specs (e.g., ["chalk@5.0.0"])
-   * @param saveDev - Whether to add as dev dependency (optional)
+   * @param saveDev - Dev dependency or not; left out, a package stays where it is
+   * @param before - Newest publish date to accept, instead of the safety buffer's
    * @returns Result object with success status
    * @throws PrerequisiteError when scfw would not install anything
    */
-  install(packageSpecs: string[], saveDev: boolean = false): SCFWInstallResult {
+  install(packageSpecs: string[], saveDev?: boolean, before?: string): SCFWInstallResult {
     // Defense in depth: specs become command-line arguments (through cmd.exe on Windows),
     // so refuse anything that isn't a plain npm package name with an exact version
     packageSpecs.forEach((spec) => ArgumentValidator.validatePackageName(spec));
 
     requireWorkingScfw();
 
-    const args = this.buildInstallArgs(packageSpecs, saveDev);
+    const args = this.buildInstallArgs(packageSpecs, saveDev, before);
+    markInstallStarted();
     const { success, output } = runWithOutput("scfw", args);
 
     // Not only the exit code: some ways of not installing still end with 0
@@ -100,10 +105,11 @@ export class SCFWRunner {
    * Installs a single package using scfw
    *
    * @param packageSpec - Package spec (e.g., "chalk@5.0.0")
-   * @param saveDev - Whether to add as dev dependency (optional)
+   * @param saveDev - Dev dependency or not; left out, a package stays where it is
+   * @param before - Newest publish date to accept, instead of the safety buffer's
    * @returns Result object with success status
    */
-  installSingle(packageSpec: string, saveDev: boolean = false): SCFWInstallResult {
-    return this.install([packageSpec], saveDev);
+  installSingle(packageSpec: string, saveDev?: boolean, before?: string): SCFWInstallResult {
+    return this.install([packageSpec], saveDev, before);
   }
 }
