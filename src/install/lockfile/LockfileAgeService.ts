@@ -7,7 +7,7 @@
  * @module install/lockfile/LockfileAgeService
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import { type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
+import { isForElsewhere, isInstalled, type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
 import { NPM_REGISTRY_URL, MAX_CONCURRENT_LOOKUPS, REGISTRY_TIMEOUT_MS } from "../../constants/network";
 import { getPackageUrl } from "../../ncu/registry";
 
@@ -61,19 +61,14 @@ export class LockfileAgeService {
     const lockfile = readLockfile();
     if (!lockfile) return null;
 
-    const { packages, installed } = lockfile;
-    const isInstalled = (path: string, { version, resolved, integrity }: LockedEntry): boolean => {
-      const there = installed[path];
-      return Boolean(there) && there.version === version && there.resolved === resolved && there.integrity === integrity;
-    };
-
+    const { packages } = lockfile;
     const byName = new Map<string, Set<string>>();
     const elsewhere = new Map<string, Set<string>>();
     Object.entries(packages).forEach(([path, entry]) => {
       // Folders of this project, and what comes inside another package and is as old as that one
       if (!path.includes("node_modules/") || entry.link || this.isBundled(path, packages)) return;
 
-      if (onlyMissing && isInstalled(path, entry)) return;
+      if (onlyMissing && (isForElsewhere(entry) || isInstalled(lockfile, path))) return;
 
       const locked = this.getLockedVersion(path, entry);
       if (!locked) {

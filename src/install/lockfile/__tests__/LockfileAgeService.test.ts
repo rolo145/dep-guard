@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockedEntry } from "../../../context/lockfile";
 import type { IExecutionContext } from "../../../context/IExecutionContext";
 
-const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null, installed: {} as Record<string, LockedEntry> } }));
-vi.mock("../../../context/lockfile", () => ({ readLockfile: () => state.packages && { packages: state.packages, installed: state.installed, here: "" } }));
+const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null, installed: [] as string[] } }));
+vi.mock("../../../context/lockfile", async (original) => ({
+  ...await original<object>(),
+  readLockfile: () => state.packages && { packages: state.packages },
+  isInstalled: (_lockfile: unknown, path: string) => state.installed.includes(path),
+}));
 
 import { LockfileAgeService } from "../LockfileAgeService";
 
@@ -171,19 +175,16 @@ describe("LockfileAgeService", () => {
     expect(await service.check()).toBeNull();
   });
 
-  it("can leave out what is installed, but only when it is exactly that", async () => {
-    registry.set("vue", { "3.5.0": NEW }).set("vite", { "8.0.0": NEW });
-    const vue = { ...from("vue", "3.5.0"), integrity: "sha512-a" };
-    state.packages = { "node_modules/vue": vue, "node_modules/vite": from("vite", "8.0.0") };
-    state.installed = { "node_modules/vue": { ...vue } };
+  it("can leave out what npm brings nothing new for", async () => {
+    registry.set("vue", { "3.5.0": NEW }).set("vite", { "8.0.0": NEW }).set("vite-amiga", { "8.0.0": NEW });
+    state.packages = {
+      "node_modules/vue": from("vue", "3.5.0"),
+      "node_modules/vite": from("vite", "8.0.0"),
+      "node_modules/vite-amiga": { ...from("vite-amiga", "8.0.0"), optional: true, os: ["amiga"] },
+    };
+    state.installed = ["node_modules/vue"];
 
-    expect(await service.check(true)).toMatchObject({ tooNew: [{ spec: "vite@8.0.0" }] });
-    expect((await service.check())!.tooNew).toHaveLength(2);
-
-    for (const other of [{ version: "3.4.0" }, { integrity: "sha512-b" }, { resolved: "https://example.com/vue.tgz" }]) {
-      state.installed = { "node_modules/vue": { ...vue, ...other } };
-      expect((await service.check(true))!.tooNew).toHaveLength(2);
-    }
-    state.installed = {};
+    expect((await service.check(true))!.tooNew).toStrictEqual([{ spec: "vite@8.0.0", publishedAt: NEW }]);
+    expect((await service.check())!.tooNew).toHaveLength(3);
   });
 });

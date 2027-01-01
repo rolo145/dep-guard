@@ -137,4 +137,13 @@ describe("PackageJsonReader", () => {
       expect(reader.getPackageVersion("nonexistent")).toBeUndefined();
     });
   });
+
+  it("finds where a package is listed", () => {
+    const reader = new PackageJsonReader(FIXTURE_PATH);
+    Object.assign(reader.raw, { optionalDependencies: { ms: "2.1.3" } });
+
+    expect(reader.findPlace("typescript")).toBe("devDependencies");
+    expect(reader.findPlace("ms")).toBe("optionalDependencies");
+    expect(reader.findPlace("nonexistent")).toBeUndefined();
+  });
 });

@@ -1,7 +1,7 @@
 import fs from "fs";
 import { join, relative } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getLockedVersion, readLockfile } from "../lockfile";
+import { getLockedVersion, isForElsewhere, isInstalled, readLockfile } from "../lockfile";
 
 const { npm } = vi.hoisted(() => ({ npm: { root: "" } }));
 vi.mock("../../utils/command", () => ({ runWithOutput: () => ({ success: Boolean(npm.root), output: npm.root }) }));
@@ -65,5 +65,53 @@ describe("readLockfile()", () => {
 
     give({ "package-lock.json": lock("1.0.0"), "node_modules/.package-lock.json": "{" });
     expect(readLockfile()!.installed).toStrictEqual({});
+  });
+
+  describe("isInstalled()", () => {
+    const vue = { version: "1.0.0", resolved: "https://registry.npmjs.org/vue/-/vue-1.0.0.tgz", integrity: "sha512-a" };
+    const check = (locked: object, listed: object, onDisk?: object): boolean => {
+      const file = (entry: object): string => JSON.stringify({ packages: { "node_modules/vue": entry } });
+      give({
+        "package-lock.json": file(locked),
+        "node_modules/.package-lock.json": file(listed),
+        ...onDisk ? { "node_modules/vue/package.json": JSON.stringify(onDisk) } : {},
+      });
+      return isInstalled(readLockfile()!, "node_modules/vue");
+    };
+
+    it("is true for exactly the locked package", () => {
+      expect(check(vue, vue, vue)).toBeTruthy();
+      const fork = { version: "1.0.0", resolved: "git+ssh://git@github.com/me/vue.git#abc" };
+      expect(check(fork, fork, fork)).toBeTruthy();
+    });
+
+    it.each([
+      ["another version", { ...vue, version: "0.9.0" }, vue],
+      ["another address", { ...vue, resolved: "https://example.com/vue.tgz" }, vue],
+      ["other contents", { ...vue, integrity: "sha512-b" }, vue],
+      ["a package that is only on the list", vue, undefined],
+      ["another version on the disk", vue, { version: "0.9.0" }],
+    ])("is false for %s", (_what, listed, onDisk) => {
+      expect(check(vue, listed, onDisk)).toBeFalsy();
+    });
+
+    it("is false when nothing says what the contents have to be", () => {
+      const loose = { ...vue, integrity: undefined };
+
+      expect(check(loose, loose, vue)).toBeFalsy();
+    });
+  });
+
+  it.each([
+    [{ os: [process.platform], cpu: [process.arch] }, false],
+    [{ os: ["amiga"] }, true],
+    [{ cpu: ["6502"] }, true],
+    [{ os: [`!${process.platform}`] }, true],
+    [{ os: ["!amiga"] }, false],
+    [{}, false],
+  ])("knows whether an optional package is for another computer: %j", (entry, isOther) => {
+    expect(isForElsewhere({ ...entry, optional: true })).toBe(isOther);
+    // npm refuses one that is not optional, instead of leaving it out
+    expect(isForElsewhere(entry)).toBeFalsy();
   });
 });

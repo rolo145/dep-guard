@@ -94,4 +94,12 @@ export class PackageJsonReader {
   getPackageVersion(name: string): string | undefined {
     return this.data.dependencies?.[name] ?? this.data.devDependencies?.[name];
   }
+
+  /**
+   * Finds which dependencies a package is listed in
+   */
+  findPlace(name: string): string | undefined {
+    return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
+      .find((place) => name in (this.data[place] as Record<string, string> | undefined ?? {}));
+  }
 }

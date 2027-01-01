@@ -17,6 +17,10 @@ export interface LockedEntry {
   /** Where it is downloaded from */
   resolved?: string;
   integrity?: string;
+  /** Installed only where it fits ("darwin", "!win32"), when it can be left out */
+  optional?: boolean;
+  os?: string[];
+  cpu?: string[];
   /** A folder of this project */
   link?: boolean;
   /** Packages that come inside this one */
@@ -27,8 +31,9 @@ export interface LockedEntry {
 export interface Lockfile {
   /** Packages by their path from the folder of the lockfile ("node_modules/vue") */
   packages: Record<string, LockedEntry>;
-  /** What npm has put in node_modules, by the same paths */
+  /** What npm says it has put in node_modules, by the same paths */
   installed: Record<string, LockedEntry>;
+  root: string;
   /** Path from that folder to this one: "" or, in a workspace, "packages/app" */
   here: string;
 }
@@ -86,7 +91,39 @@ export function readLockfile(): Lockfile | null {
     return null;
   }
 
-  return { packages: readPackages(root, file), installed: readInstalled(root), here: relative(root, process.cwd()).replaceAll("\\", "/") };
+  return { packages: readPackages(root, file), installed: readInstalled(root), root, here: relative(root, process.cwd()).replaceAll("\\", "/") };
+}
+
+/**
+ * Checks if a locked package is in node_modules already, so npm brings nothing new for it
+ *
+ * The list in node_modules is only a file and can say anything, so the package has to be there too, and the contents
+ * have to be pinned by a checksum or a commit.
+ */
+export function isInstalled({ packages, installed, root }: Lockfile, path: string): boolean {
+  const { version, resolved, integrity } = packages[path];
+  const there = installed[path];
+  const isPinned = Boolean(integrity) || Boolean(resolved?.startsWith("git"));
+  if (!isPinned || there?.version !== version || there?.resolved !== resolved || there?.integrity !== integrity) return false;
+
+  try {
+    const found = JSON.parse(fs.readFileSync(join(root, path, FILES.PACKAGE_JSON), "utf8")) as LockedEntry;
+    return found.version === version;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks if npm leaves a package out on this computer: an optional one made for another system
+ */
+export function isForElsewhere({ optional, os, cpu }: LockedEntry): boolean {
+  const fits = (list: string[] | undefined, mine: string): boolean => {
+    if (!list?.length || list.includes("any")) return true;
+    if (list.includes(`!${mine}`)) return false;
+    return list.includes(mine) || list.every((item) => item.startsWith("!"));
+  };
+  return Boolean(optional) && !(fits(os, process.platform) && fits(cpu, process.arch));
 }
 
 /**

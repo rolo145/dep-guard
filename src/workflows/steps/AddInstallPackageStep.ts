@@ -1,5 +1,6 @@
 import type { ConfirmedPackage, InstalledPackage } from "../add/types";
 import type { IExecutionContext } from "../../context/IExecutionContext";
+import { PackageJsonReader } from "../../context/PackageJsonReader";
 import { SCFWRunner } from "../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../install/npm/NpmInstallRunner";
 import { LockfileCheckService } from "../../install/lockfile/LockfileCheckService";
@@ -103,7 +104,8 @@ export class AddInstallPackageStep {
   }
 
   private showSummary(pkg: ConfirmedPackage): void {
-    const location = pkg.saveDev ? "devDependencies" : "dependencies";
+    // npm leaves a package where it was, also in optionalDependencies or peerDependencies
+    const location = new PackageJsonReader().findPlace(pkg.name) ?? (pkg.saveDev ? "devDependencies" : "dependencies");
 
     logger.info(chalk.cyan("📦 Installed to:") + ` ${location}`);
 
