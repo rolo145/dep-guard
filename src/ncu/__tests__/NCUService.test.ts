@@ -16,6 +16,7 @@ const mockConfirmationInstance = {
   showPotentialUpdates: vi.fn(),
   showNoSafeUpdates: vi.fn(),
   showNotChecked: vi.fn(),
+  showUnanswered: vi.fn(),
   showSafeUpdates: vi.fn(),
   showGroupSummary: vi.fn(),
   promptSelection: vi.fn(),
@@ -25,9 +26,6 @@ const mockRegistryInstance = {
   filterUpdatesByAge: vi.fn(),
   notChecked: [] as string[],
 };
-
-const { askNpm } = vi.hoisted(() => ({ askNpm: vi.fn() }));
-vi.mock("../../utils/command", () => ({ runWithOutput: askNpm }));
 
 vi.mock("../NCURunner", () => ({
   NCURunner: class {
@@ -43,6 +41,7 @@ vi.mock("../NCUConfirmation", () => ({
     showPotentialUpdates = mockConfirmationInstance.showPotentialUpdates;
     showNoSafeUpdates = mockConfirmationInstance.showNoSafeUpdates;
     showNotChecked = mockConfirmationInstance.showNotChecked;
+    showUnanswered = mockConfirmationInstance.showUnanswered;
     showSafeUpdates = mockConfirmationInstance.showSafeUpdates;
     showGroupSummary = mockConfirmationInstance.showGroupSummary;
     promptSelection = mockConfirmationInstance.promptSelection;
@@ -65,7 +64,6 @@ describe("NCUService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    askNpm.mockReturnValue({ success: true, output: "" });
 
     mockContext = {
       cutoff: new Date(),
@@ -87,7 +85,7 @@ describe("NCUService", () => {
 
   describe("loadUpdates()", () => {
     it("shows spinner while loading", async () => {
-      mockRunnerInstance.loadUpdates.mockResolvedValue({});
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set(Object.keys(mockContext.allDependencies)) });
 
       await service.loadUpdates();
 
@@ -95,7 +93,7 @@ describe("NCUService", () => {
     });
 
     it("stops spinner after loading", async () => {
-      mockRunnerInstance.loadUpdates.mockResolvedValue({});
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set(Object.keys(mockContext.allDependencies)) });
 
       await service.loadUpdates();
 
@@ -104,7 +102,7 @@ describe("NCUService", () => {
 
     it("returns updates from runner", async () => {
       const updates = { lodash: "5.0.0" };
-      mockRunnerInstance.loadUpdates.mockResolvedValue(updates);
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: updates, answered: new Set(Object.keys(mockContext.allDependencies)) });
 
       const result = await service.loadUpdates();
 
@@ -121,14 +119,14 @@ describe("NCUService", () => {
       ["a folder", "file:../foo"],
     ])("leaves out %s and says so, because the registry's foo is someone else's", async (_what, spec) => {
       mockContext.allDependencies.foo = spec;
-      mockRunnerInstance.loadUpdates.mockResolvedValue({ foo: "2.0.0", lodash: "5.0.0" });
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: { foo: "2.0.0", lodash: "5.0.0" }, answered: new Set(Object.keys(mockContext.allDependencies)) });
 
       expect(await service.loadUpdates()).toStrictEqual({ lodash: "5.0.0" });
       expect(mockConfirmationInstance.showLeftOut).toHaveBeenCalledWith("foo", spec);
     });
 
     it("leaves out what is not a dependency, such as packageManager, and says so", async () => {
-      mockRunnerInstance.loadUpdates.mockResolvedValue({ npm: "12.0.0", lodash: "5.0.0" });
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: { npm: "12.0.0", lodash: "5.0.0" }, answered: new Set(Object.keys(mockContext.allDependencies)) });
 
       expect(await service.loadUpdates()).toStrictEqual({ lodash: "5.0.0" });
       expect(mockConfirmationInstance.showLeftOut).toHaveBeenCalledWith("npm", undefined);
@@ -238,34 +236,44 @@ describe("NCUService", () => {
     });
   });
 
-  describe("when npm-check-updates finds nothing", () => {
+  describe("when the registry gives no answer", () => {
     beforeEach(() => {
-      mockRunnerInstance.loadUpdates.mockResolvedValue({});
+      Object.assign(mockContext, { allDependencies: { lodash: "^4.17.0", vue: "^3.0.0", fork: "github:me/fork" } });
     });
 
-    it.each([
-      ["has the package", { success: true, output: "4.17.21" }],
-      ["doesn't have it", { success: false, output: "npm error code E404" }],
-    ])("believes it when the registry %s", async (_what, answer) => {
-      askNpm.mockReturnValue(answer);
+    it("names the packages it gave none for, beside the updates it knows", async () => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: { lodash: "^5.0.0" }, answered: new Set(["lodash"]) });
 
-      expect(await service.loadUpdates()).toStrictEqual({});
+      expect(await service.loadUpdates()).toStrictEqual({ lodash: "^5.0.0" });
+      expect(mockConfirmationInstance.showUnanswered).toHaveBeenCalledWith(["vue"]);
+      expect(service.notChecked).toStrictEqual(["vue"]);
     });
 
-    it.each(["ECONNREFUSED", "E429", "E500", "ETIMEDOUT"])("doesn't say up to date after %s", async (code) => {
-      askNpm.mockReturnValue({ success: false, output: `npm error code ${code}` });
+    it("doesn't say that everything is up to date", async () => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set(["lodash"]) });
+
+      await service.loadUpdates();
+      service.showNoUpdates();
+
+      expect(mockConfirmationInstance.showNoUpdates).toHaveBeenCalledWith(true);
+    });
+
+    it("stops when it gave none at all", async () => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set() });
 
       await expect(service.loadUpdates()).rejects.toThrow("The npm registry didn't answer");
     });
 
-    it("asks nothing when there is something to update or nothing to ask for", async () => {
-      mockRunnerInstance.loadUpdates.mockResolvedValue({ lodash: "^5.0.0" });
+    it("is quiet when everything was answered, or there was nothing to ask for", async () => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set(["lodash", "vue"]) });
       await service.loadUpdates();
-      mockRunnerInstance.loadUpdates.mockResolvedValue({});
-      mockContext.allDependencies.lodash = "github:me/lodash";
+      service.showNoUpdates();
+      Object.assign(mockContext, { allDependencies: { fork: "github:me/fork" } });
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set() });
       await service.loadUpdates();
 
-      expect(askNpm).not.toHaveBeenCalled();
+      expect(mockConfirmationInstance.showUnanswered).not.toHaveBeenCalled();
+      expect(mockConfirmationInstance.showNoUpdates).toHaveBeenCalledWith(false);
     });
   });
 });

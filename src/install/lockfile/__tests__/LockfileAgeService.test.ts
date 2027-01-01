@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockedEntry } from "../../../context/lockfile";
 import type { IExecutionContext } from "../../../context/IExecutionContext";
 
-const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null } }));
-vi.mock("../../../context/lockfile", () => ({ readLockfile: () => state.packages && { packages: state.packages, here: "" } }));
+const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null, installed: {} as Record<string, LockedEntry> } }));
+vi.mock("../../../context/lockfile", () => ({ readLockfile: () => state.packages && { packages: state.packages, installed: state.installed, here: "" } }));
 
 import { LockfileAgeService } from "../LockfileAgeService";
 
@@ -169,5 +169,21 @@ describe("LockfileAgeService", () => {
     state.packages = null;
 
     expect(await service.check()).toBeNull();
+  });
+
+  it("can leave out what is installed, but only when it is exactly that", async () => {
+    registry.set("vue", { "3.5.0": NEW }).set("vite", { "8.0.0": NEW });
+    const vue = { ...from("vue", "3.5.0"), integrity: "sha512-a" };
+    state.packages = { "node_modules/vue": vue, "node_modules/vite": from("vite", "8.0.0") };
+    state.installed = { "node_modules/vue": { ...vue } };
+
+    expect(await service.check(true)).toMatchObject({ tooNew: [{ spec: "vite@8.0.0" }] });
+    expect((await service.check())!.tooNew).toHaveLength(2);
+
+    for (const other of [{ version: "3.4.0" }, { integrity: "sha512-b" }, { resolved: "https://example.com/vue.tgz" }]) {
+      state.installed = { "node_modules/vue": { ...vue, ...other } };
+      expect((await service.check(true))!.tooNew).toHaveLength(2);
+    }
+    state.installed = {};
   });
 });

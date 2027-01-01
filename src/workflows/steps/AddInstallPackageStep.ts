@@ -2,6 +2,7 @@ import type { ConfirmedPackage, InstalledPackage } from "../add/types";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { SCFWRunner } from "../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../install/npm/NpmInstallRunner";
+import { LockfileCheckService } from "../../install/lockfile/LockfileCheckService";
 import { CIInstallService } from "../../install/ci/CIInstallService";
 import { logger } from "../../logger";
 import chalk from "chalk";
@@ -10,6 +11,8 @@ export interface InstallResult {
   success: boolean;
   package?: InstalledPackage;
   errorMessage?: string;
+  /** Set when the user said no */
+  cancelReason?: string;
 }
 
 export class AddInstallPackageStep {
@@ -17,10 +20,12 @@ export class AddInstallPackageStep {
   private readonly scfwRunner: SCFWRunner | null;
   private readonly npmRunner: NpmInstallRunner | null;
   private readonly ciInstall: CIInstallService;
+  private readonly lockfile: LockfileCheckService;
 
   constructor(context: IExecutionContext, useNpmFallback: boolean) {
     this.context = context;
     this.ciInstall = new CIInstallService();
+    this.lockfile = new LockfileCheckService(context);
 
     if (useNpmFallback) {
       this.scfwRunner = null;
@@ -34,8 +39,12 @@ export class AddInstallPackageStep {
   async execute(confirmed: ConfirmedPackage): Promise<InstallResult> {
     const packageSpec = `${confirmed.name}@${confirmed.version}`;
 
-    // Step 1: Install the package
+    // Step 1: Install the package, and whatever else the lockfile brings with it
     logger.newLine();
+    if (!await this.lockfile.allowOthers()) {
+      return { success: false, cancelReason: "Nothing was installed" };
+    }
+
     const installSpinner = logger.spinner(`Installing ${packageSpec}...`);
 
     const installResult = this.installPackage(packageSpec, confirmed);

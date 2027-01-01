@@ -9,13 +9,6 @@ import { confirm } from "@inquirer/prompts";
 import { logger } from "../../logger";
 import { withCancellationHandling } from "../../errors";
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import type { LockfileAges } from "./LockfileAgeService";
-
-/** A long list would push the question off the screen */
-const MAX_SHOWN = 10;
-
-const shorten = (names: readonly string[]): string =>
-  names.length > MAX_SHOWN ? `${names.slice(0, MAX_SHOWN).join(", ")} and ${names.length - MAX_SHOWN} more` : names.join(", ");
 
 /**
  * Handles user confirmation workflow for fresh install from package.json.
@@ -45,46 +38,6 @@ export class BootstrapInstallConfirmation {
     const cutoffDate = this.context.cutoff.toLocaleDateString();
     logger.info(`  • Only install versions published before ${cutoffDate} (${this.context.days} day safety buffer)`);
     logger.info("");
-  }
-
-  /**
-   * Shows a spinner while the versions in the lockfile are looked up
-   */
-  showCheckingAges(): ReturnType<typeof logger.spinner> {
-    return logger.spinner("Checking the age of the versions in package-lock.json...");
-  }
-
-  /**
-   * Shows how old the locked versions are
-   *
-   * @param ages - What was found
-   * @returns Whether all of them respect the safety buffer
-   */
-  showAges({ checked, tooNew, unknown, elsewhere }: LockfileAges): boolean {
-    const { days } = this.context;
-
-    // Could be a fork of yours, and could be what someone slipped into the lockfile
-    Object.entries(elsewhere).forEach(([source, names]) => {
-      logger.warning(`Not from the public npm registry but from ${source}, so the age was not checked: ${shorten(names)}`);
-    });
-    if (tooNew.length) {
-      logger.warning(`package-lock.json holds versions less than ${days} days old, and npm installs them as they are:`);
-      tooNew.forEach(({ spec, publishedAt }) => logger.info(`  • ${spec} (published ${publishedAt.slice(0, 10)})`));
-    }
-    if (unknown.length) {
-      logger.warning(`The registry didn't say how old these versions are: ${shorten(unknown)}`);
-    }
-
-    const isFine = !tooNew.length && !unknown.length && !Object.keys(elsewhere).length;
-    if (isFine && checked) logger.success(`All ${checked} versions checked in package-lock.json are at least ${days} days old`);
-    return isFine;
-  }
-
-  /**
-   * Shows that the ages could not be checked at all
-   */
-  showAgesNotChecked(reason: string): void {
-    logger.warning(`The age of the locked versions was not checked: ${reason}`);
   }
 
   /**

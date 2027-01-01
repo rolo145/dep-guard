@@ -30,6 +30,12 @@ vi.mock("chalk", () => ({
 vi.mock("../../../install/scfw/SCFWRunner");
 vi.mock("../../../install/npm/NpmInstallRunner");
 vi.mock("../../../install/ci/CIInstallService");
+const { allowOthers } = vi.hoisted(() => ({ allowOthers: vi.fn() }));
+vi.mock("../../../install/lockfile/LockfileCheckService", () => ({
+  LockfileCheckService: class {
+    allowOthers = allowOthers;
+  },
+}));
 
 import { SCFWRunner } from "../../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../../install/npm/NpmInstallRunner";
@@ -44,6 +50,7 @@ describe("AddInstallPackageStep", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    allowOthers.mockResolvedValue(true);
 
     mockContext = {
       cutoff: new Date(),
@@ -296,5 +303,16 @@ describe("AddInstallPackageStep", () => {
     });
 
     expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("ms@2.1.3", flag, undefined);
+  });
+
+  it("installs nothing when the user refuses what the lockfile brings along", async () => {
+    allowOthers.mockResolvedValue(false);
+
+    const result = await new AddInstallPackageStep(mockContext, false).execute({
+      name: "ms", version: "2.1.3", wasSpecified: true, saveDev: false, existing: { exists: false }, npqPassed: true, userConfirmed: true,
+    });
+
+    expect(result).toStrictEqual({ success: false, cancelReason: "Nothing was installed" });
+    expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@ import { PromptChoiceBuilder } from "./PromptChoiceBuilder";
 import { NCUConfirmation } from "./NCUConfirmation";
 import { NCURegistryService } from "./NCURegistryService";
 import { NCURunner } from "./NCURunner";
-import { requireRegistry } from "./registry";
+import { CLIError } from "../errors";
 
 export interface NCUGroupingResult {
   grouped: GroupedUpdates;
@@ -18,6 +18,7 @@ export class NCUService {
   private runner: NCURunner;
   private confirmation: NCUConfirmation;
   private registry: NCURegistryService;
+  private unanswered: string[] = [];
 
   constructor(context: IExecutionContext) {
     this.context = context;
@@ -28,12 +29,15 @@ export class NCUService {
 
   async loadUpdates(): Promise<Record<string, string>> {
     const spinner = this.confirmation.showQueryingUpdates();
-    const updates = await this.runner.loadUpdates();
+    const { updates, answered } = await this.runner.loadUpdates();
     spinner.stop();
 
-    // npm-check-updates answers the same when everything is up to date and when it reached nothing.
-    const [asked] = Object.entries(this.context.allDependencies).find(([, spec]) => VersionAnalyzer.isRegistrySpec(spec)) ?? [];
-    if (asked && Object.keys(updates).length === 0) requireRegistry(asked);
+    const asked = Object.entries(this.context.allDependencies).filter(([, spec]) => VersionAnalyzer.isRegistrySpec(spec)).map(([name]) => name);
+    this.unanswered = asked.filter((name) => !answered.has(name));
+    if (asked.length && this.unanswered.length === asked.length) {
+      throw new CLIError("The npm registry didn't answer, so it isn't known whether there are updates");
+    }
+    if (this.unanswered.length) this.confirmation.showUnanswered(this.unanswered);
 
     return this.leaveOutOtherSources(updates);
   }
@@ -48,7 +52,7 @@ export class NCUService {
   }
 
   showNoUpdates(): void {
-    this.confirmation.showNoUpdates();
+    this.confirmation.showNoUpdates(this.unanswered.length > 0);
   }
 
   showPotentialUpdates(count: number): void {
@@ -59,13 +63,13 @@ export class NCUService {
     return this.registry.filterUpdatesByAge(updates);
   }
 
-  /** Packages with an update whose age could not be checked, so they were left out */
+  /** Packages with no answer whether there is an update, or how old it is */
   get notChecked(): readonly string[] {
-    return this.registry.notChecked;
+    return [...this.unanswered, ...this.registry.notChecked];
   }
 
   showNoSafeUpdates(days: number): void {
-    if (this.notChecked.length) this.confirmation.showNotChecked(this.notChecked);
+    if (this.registry.notChecked.length) this.confirmation.showNotChecked(this.registry.notChecked);
     else this.confirmation.showNoSafeUpdates(days);
   }
 

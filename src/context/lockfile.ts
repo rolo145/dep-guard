@@ -16,6 +16,7 @@ export interface LockedEntry {
   version?: string;
   /** Where it is downloaded from */
   resolved?: string;
+  integrity?: string;
   /** A folder of this project */
   link?: boolean;
   /** Packages that come inside this one */
@@ -26,6 +27,8 @@ export interface LockedEntry {
 export interface Lockfile {
   /** Packages by their path from the folder of the lockfile ("node_modules/vue") */
   packages: Record<string, LockedEntry>;
+  /** What npm has put in node_modules, by the same paths */
+  installed: Record<string, LockedEntry>;
   /** Path from that folder to this one: "" or, in a workspace, "packages/app" */
   here: string;
 }
@@ -39,6 +42,29 @@ function findRoot(): string {
     return success ? output.split("\n").at(-1)!.trim() : process.cwd();
   } catch {
     return process.cwd();
+  }
+}
+
+/**
+ * Reads the list of packages from one lockfile
+ */
+function readPackages(root: string, file: string): Record<string, LockedEntry> {
+  let packages: Record<string, LockedEntry> | undefined;
+  try {
+    ({ packages } = JSON.parse(fs.readFileSync(join(root, file), "utf8")) as Partial<Lockfile>);
+  } catch {
+    throw new Error(`could not read ${file}`);
+  }
+  if (!packages) throw new Error(`${file} is in the old format of npm 6`);
+  return packages;
+}
+
+/** Not knowing what is installed only means that more is checked. */
+function readInstalled(root: string): Record<string, LockedEntry> {
+  try {
+    return readPackages(root, FILES.INSTALLED_LOCK_JSON);
+  } catch {
+    return {};
   }
 }
 
@@ -60,14 +86,7 @@ export function readLockfile(): Lockfile | null {
     return null;
   }
 
-  let packages: Lockfile["packages"] | undefined;
-  try {
-    ({ packages } = JSON.parse(fs.readFileSync(join(root, file), "utf8")) as Partial<Lockfile>);
-  } catch {
-    throw new Error(`could not read ${file}`);
-  }
-  if (!packages) throw new Error(`${file} is in the old format of npm 6`);
-  return { packages, here: relative(root, process.cwd()).replaceAll("\\", "/") };
+  return { packages: readPackages(root, file), installed: readInstalled(root), here: relative(root, process.cwd()).replaceAll("\\", "/") };
 }
 
 /**

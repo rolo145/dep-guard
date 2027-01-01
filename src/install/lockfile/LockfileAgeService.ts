@@ -4,7 +4,7 @@
  * npm applies --before only to versions it has to look up. What package-lock.json already holds it installs as it is,
  * so those versions are checked here.
  *
- * @module install/bootstrap/LockfileAgeService
+ * @module install/lockfile/LockfileAgeService
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
@@ -51,20 +51,29 @@ export class LockfileAgeService {
   }
 
   /**
-   * Checks every version in the lockfile against the safety buffer
+   * Checks the versions in the lockfile against the safety buffer
    *
+   * @param onlyMissing - Leave out what is in node_modules already: installing something else brings nothing new there
    * @returns What was found, null without a lockfile
    * @throws Error when the lockfile can't be read
    */
-  async check(): Promise<LockfileAges | null> {
-    const packages = readLockfile()?.packages;
-    if (!packages) return null;
+  async check(onlyMissing: boolean = false): Promise<LockfileAges | null> {
+    const lockfile = readLockfile();
+    if (!lockfile) return null;
+
+    const { packages, installed } = lockfile;
+    const isInstalled = (path: string, { version, resolved, integrity }: LockedEntry): boolean => {
+      const there = installed[path];
+      return Boolean(there) && there.version === version && there.resolved === resolved && there.integrity === integrity;
+    };
 
     const byName = new Map<string, Set<string>>();
     const elsewhere = new Map<string, Set<string>>();
     Object.entries(packages).forEach(([path, entry]) => {
       // Folders of this project, and what comes inside another package and is as old as that one
       if (!path.includes("node_modules/") || entry.link || this.isBundled(path, packages)) return;
+
+      if (onlyMissing && isInstalled(path, entry)) return;
 
       const locked = this.getLockedVersion(path, entry);
       if (!locked) {

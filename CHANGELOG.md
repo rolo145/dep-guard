@@ -2,14 +2,14 @@
 
 ### Security
 
-- `install` looks up the age of the versions `package-lock.json` already holds. npm installs those as they are, whatever `--before` says, so a version published yesterday went in unnoticed. Versions that are too new, that the registry doesn't say anything about, or that come from elsewhere are listed and need a Yes
+- `install` looks up the age of the versions `package-lock.json` already holds. npm installs those as they are, whatever `--before` says, so a version published yesterday went in unnoticed. Versions that are too new, that the registry doesn't say anything about, or that come from elsewhere are listed and need a Yes. `update` and `add` do the same for what is not in `node_modules` yet
 - `update` no longer offers a version older than the one in `package.json` or the lockfile, for example the vulnerable one before a security fix taken early
 - `update` leaves out a package whose age it can't find out because the registry didn't answer. It used to offer the newest version as a safe one. `--dry-run --json` names them in the new `notChecked`
 - `--days=30` works; it was ignored and the default of 7 days applied. Unknown options are refused, so a mistyped `--dry-run` doesn't start the real update, and `--days` takes whole numbers only
 
 ### Fixed
 
-- `update` says when the registry didn't answer, instead of "All dependencies are up to date!"
+- `update` names the packages the registry didn't answer about, and ends with an error when it didn't answer at all, instead of "All dependencies are up to date!"
 - Declining the install in `update` ends there. It went on and said "UPDATE COMPLETE"
 - `install`, `update` and `quality` refuse words that are not options: `update dry-run` started the real update
 - `update` can install a package of a private registry that `package.json` has with a range

@@ -17,7 +17,7 @@ vi.mock("../../logger", () => ({
 }));
 
 const { locked } = vi.hoisted(() => ({ locked: { packages: {} as Record<string, { version: string }> } }));
-vi.mock("../../context/lockfile", async (original) => ({ ...await original<object>(), readLockfile: () => ({ packages: locked.packages, here: "" }) }));
+vi.mock("../../context/lockfile", async (original) => ({ ...await original<object>(), readLockfile: () => ({ packages: locked.packages, installed: {}, here: "" }) }));
 
 import { NCURegistryService } from "../NCURegistryService";
 import type { IExecutionContext } from "../../context/IExecutionContext";

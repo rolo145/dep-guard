@@ -15,6 +15,13 @@ vi.mock("../InstallRunner", () => ({
   },
 }));
 
+const allowOthers = vi.fn();
+vi.mock("../lockfile/LockfileCheckService", () => ({
+  LockfileCheckService: class {
+    allowOthers = allowOthers;
+  },
+}));
+
 // Mock InstallConfirmation
 vi.mock("../InstallConfirmation", () => ({
   InstallConfirmation: class {},
@@ -26,6 +33,7 @@ describe("InstallService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    allowOthers.mockResolvedValue(true);
     service = new InstallService(mockContext);
   });
 
@@ -91,6 +99,13 @@ describe("InstallService", () => {
 
       expect(mockRunnerRunSCFW).toHaveBeenCalledWith(packages);
       expect(result).toBeTruthy();
+    });
+
+    it("installs nothing when the user refuses what the lockfile brings along", async () => {
+      allowOthers.mockResolvedValue(false);
+
+      expect(await service.installPackages([{ name: "chalk", version: "5.0.0" }])).toBeFalsy();
+      expect(mockRunnerRunSCFW).not.toHaveBeenCalled();
     });
 
     it("returns false when SCFW fails", async () => {

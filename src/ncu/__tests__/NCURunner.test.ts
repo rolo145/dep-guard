@@ -25,6 +25,7 @@ describe("NCURunner", () => {
         packageFile: "package.json",
         upgrade: false,
         jsonUpgraded: true,
+        filterResults: expect.any(Function),
       });
     });
 
@@ -32,7 +33,7 @@ describe("NCURunner", () => {
       const updates = { lodash: "5.0.0", express: "4.19.0" };
       vi.mocked(ncuRun).mockResolvedValue(updates);
 
-      const result = await runner.loadUpdates();
+      const { updates: result } = await runner.loadUpdates();
 
       expect(result).toStrictEqual(updates);
     });
@@ -40,7 +41,7 @@ describe("NCURunner", () => {
     it("returns empty object when ncu returns null", async () => {
       vi.mocked(ncuRun).mockResolvedValue(null as any);
 
-      const result = await runner.loadUpdates();
+      const { updates: result } = await runner.loadUpdates();
 
       expect(result).toStrictEqual({});
     });
@@ -48,9 +49,19 @@ describe("NCURunner", () => {
     it("returns empty object when ncu returns undefined", async () => {
       vi.mocked(ncuRun).mockResolvedValue(undefined);
 
-      const result = await runner.loadUpdates();
+      const { updates: result } = await runner.loadUpdates();
 
       expect(result).toStrictEqual({});
     });
+  });
+
+  it("remembers every package that was answered, also when there is nothing to update", async () => {
+    vi.mocked(ncuRun).mockImplementation(async (options) => {
+      // npm-check-updates drops what the filter refuses, so it has to let everything through
+      expect(options!.filterResults!("lodash", {} as never)).toBeTruthy();
+      return {};
+    });
+
+    expect((await runner.loadUpdates()).answered).toStrictEqual(new Set(["lodash"]));
   });
 });

@@ -25,9 +25,18 @@ export class NCUConfirmation {
 
   /**
    * Shows message when no updates are found
+   *
+   * @param isPartial - Whether some packages were not answered
    */
-  showNoUpdates(): void {
-    logger.success("All dependencies are up to date!");
+  showNoUpdates(isPartial: boolean = false): void {
+    logger.success(isPartial ? "The other dependencies are up to date" : "All dependencies are up to date!");
+  }
+
+  /**
+   * Shows packages the registry gave no version of
+   */
+  showUnanswered(names: readonly string[]): void {
+    logger.warning(`No answer about ${names.join(", ")}: the registry failed or doesn't have them, so updates of them are not known`);
   }
 
   /**

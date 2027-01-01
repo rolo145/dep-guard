@@ -58,4 +58,12 @@ describe("readLockfile()", () => {
 
     expect(() => readLockfile()).toThrow(message);
   });
+
+  it("says what is installed, and nothing when that isn't known", () => {
+    give({ "package-lock.json": lock("1.0.0"), "node_modules/.package-lock.json": lock("0.9.0") });
+    expect(readLockfile()!.installed).toStrictEqual({ "node_modules/vue": { version: "0.9.0" } });
+
+    give({ "package-lock.json": lock("1.0.0"), "node_modules/.package-lock.json": "{" });
+    expect(readLockfile()!.installed).toStrictEqual({});
+  });
 });
