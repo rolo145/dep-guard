@@ -53,6 +53,9 @@ export class AddWorkflowOrchestrator {
     }
 
     const installResult = await installStep.execute(securityResult.package);
+    if (installResult.cancelReason) {
+      return this.createCancelledResult(installResult.cancelReason);
+    }
     if (!installResult.success || !installResult.package) {
       return this.createFailureResult(installResult.errorMessage ?? "Installation failed");
     }

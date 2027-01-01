@@ -30,7 +30,23 @@ vi.mock("chalk", () => ({
 vi.mock("../../../install/scfw/SCFWRunner");
 vi.mock("../../../install/npm/NpmInstallRunner");
 vi.mock("../../../install/ci/CIInstallService");
+const { coverage } = vi.hoisted(() => ({ coverage: { allowGap: vi.fn(), findGap: vi.fn(), showGap: vi.fn() } }));
+vi.mock("../../../install/scfw/ScfwCoverageService", () => ({
+  ScfwCoverageService: class {
+    constructor() {
+      Object.assign(this, coverage);
+    }
+  },
+}));
+const { allowOthers } = vi.hoisted(() => ({ allowOthers: vi.fn() }));
+vi.mock("../../../install/lockfile/LockfileCheckService", () => ({
+  LockfileCheckService: class {
+    allowOthers = allowOthers;
+  },
+}));
 
+import { PackageJsonReader } from "../../../context/PackageJsonReader";
+import { logger } from "../../../logger";
 import { SCFWRunner } from "../../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../../install/npm/NpmInstallRunner";
 import { CIInstallService } from "../../../install/ci/CIInstallService";
@@ -44,6 +60,8 @@ describe("AddInstallPackageStep", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    allowOthers.mockResolvedValue(true);
+    coverage.allowGap.mockResolvedValue(true);
 
     mockContext = {
       cutoff: new Date(),
@@ -296,5 +314,40 @@ describe("AddInstallPackageStep", () => {
     });
 
     expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("ms@2.1.3", flag, undefined);
+  });
+
+  it("installs nothing when the user refuses what the lockfile brings along", async () => {
+    allowOthers.mockResolvedValue(false);
+
+    const result = await new AddInstallPackageStep(mockContext, false).execute({
+      name: "ms", version: "2.1.3", wasSpecified: true, saveDev: false, existing: { exists: false }, npqPassed: true, userConfirmed: true,
+    });
+
+    expect(result).toStrictEqual({ success: false, cancelReason: "Nothing was installed" });
+    expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
+  });
+
+  it("says where the package really is", async () => {
+    mockSCFWRunner.installSingle.mockReturnValue({ success: true });
+    mockCIInstall.run.mockResolvedValue(true);
+    vi.spyOn(PackageJsonReader.prototype, "findPlace").mockReturnValue("optionalDependencies");
+
+    await new AddInstallPackageStep(mockContext, false).execute({
+      name: "ms", version: "2.1.3", wasSpecified: true, saveDev: false, existing: { exists: false }, npqPassed: true, userConfirmed: true,
+    });
+
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("optionalDependencies"));
+  });
+
+  it("installs nothing when scfw can't check it and the user says no", async () => {
+    coverage.allowGap.mockResolvedValue(false);
+
+    const result = await new AddInstallPackageStep(mockContext, false).execute({
+      name: "ms", version: "2.1.3", wasSpecified: true, saveDev: false, existing: { exists: false }, npqPassed: true, userConfirmed: true,
+    });
+
+    expect(coverage.allowGap).toHaveBeenCalledWith(["ms@2.1.3"], undefined);
+    expect(result.cancelReason).toBe("Nothing was installed");
+    expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
   });
 });

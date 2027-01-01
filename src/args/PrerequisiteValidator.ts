@@ -10,6 +10,7 @@ import spawn from "cross-spawn";
 import chalk from "chalk";
 import { logger } from "../logger";
 import { PrerequisiteError } from "../errors";
+import { findProgram, getSafeEnv } from "../utils/programs";
 
 /**
  * Result of prerequisite check
@@ -25,9 +26,9 @@ export interface PrerequisiteCheckResult {
  * Checks if a command is available in the system PATH
  */
 export function isCommandAvailable(command: string): boolean {
-  const result = spawn.sync(command, ["--version"], {
-    stdio: "ignore",
-  });
+  const program = findProgram(command);
+  if (!program) return false;
+  const result = spawn.sync(program, ["--version"], { stdio: "ignore", env: getSafeEnv() });
   return result.status === 0;
 }
 

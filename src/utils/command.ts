@@ -6,7 +6,9 @@
  * @module utils/command
  */
 import { type SpawnSyncOptions } from "child_process";
+import { isAbsolute } from "path";
 import spawn from "cross-spawn";
+import { findProgram, getSafeEnv } from "./programs";
 import { childStdio } from "./stdout";
 
 /**
@@ -17,6 +19,13 @@ import { childStdio } from "./stdout";
  * passing literal and injection-safe across platforms — do not add `shell: true`.
  */
 const spawnOptions = (): SpawnSyncOptions => ({ stdio: childStdio() });
+
+/** An absolute path, so nothing else is found under the name. */
+function locate(cmd: string): string {
+  const found = isAbsolute(cmd) ? cmd : findProgram(cmd);
+  if (!found) throw new Error(`Failed to spawn "${cmd}": it was not found on PATH outside the project`);
+  return found;
+}
 
 /**
  * Runs a command synchronously and returns success/failure (doesn't exit on failure)
@@ -30,7 +39,7 @@ export function tryRunCommand(
   args: string[],
   options: SpawnSyncOptions = spawnOptions(),
 ): boolean {
-  const result = spawn.sync(cmd, args, options);
+  const result = spawn.sync(locate(cmd), args, { env: getSafeEnv(), ...options });
   if (result.error) {
     throw new Error(`Failed to spawn "${cmd}": ${result.error.message}`);
   }
@@ -43,8 +52,8 @@ export function tryRunCommand(
  * @param args - command arguments
  * @returns success status and captured stdout+stderr text
  */
-export function runWithOutput(cmd: string, args: string[]): { success: boolean; output: string } {
-  const result = spawn.sync(cmd, args, { stdio: "pipe", encoding: "utf-8" });
+export function runWithOutput(cmd: string, args: string[]): { success: boolean; output: string; stdout?: string } {
+  const result = spawn.sync(locate(cmd), args, { stdio: "pipe", encoding: "utf-8", env: getSafeEnv() });
 
   if (result.error) {
     throw new Error(`Failed to spawn "${cmd}": ${result.error.message}`);
@@ -56,5 +65,6 @@ export function runWithOutput(cmd: string, args: string[]): { success: boolean; 
   return {
     success: result.status === 0,
     output,
+    stdout,
   };
 }

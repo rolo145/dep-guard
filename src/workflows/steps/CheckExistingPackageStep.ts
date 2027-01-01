@@ -1,3 +1,4 @@
+import { plain } from "../../utils/text";
 import type { ResolvedPackage, PackageToAdd, ExistingPackageInfo } from "../add/types";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { logger } from "../../logger";
@@ -20,6 +21,7 @@ export class CheckExistingPackageStep {
   async execute(resolved: ResolvedPackage, saveDev: boolean): Promise<CheckExistingResult> {
     // Check if package exists
     const existing = this.getExistingPackageInfo(resolved.name);
+    const currentVersion = plain(existing.currentVersion ?? "");
 
     // If package doesn't exist, proceed with installation
     if (!existing.exists) {
@@ -37,7 +39,7 @@ export class CheckExistingPackageStep {
     // Package exists - show current vs. new version
     logger.newLine();
     logger.info(chalk.bold(`Package ${resolved.name} already exists:`));
-    logger.info(`  Current: ${chalk.yellow(existing.currentVersion)} in ${chalk.cyan(existing.location!)}`);
+    logger.info(`  Current: ${chalk.yellow(currentVersion)} in ${chalk.cyan(existing.location!)}`);
     logger.info(`  New:     ${chalk.green(resolved.version)}`);
 
     const targetLocation = saveDev ? "devDependencies" : "dependencies";
@@ -61,7 +63,7 @@ export class CheckExistingPackageStep {
       choices.push({
         name: `Update to ${resolved.version}`,
         value: "update",
-        description: `Replace ${existing.currentVersion} with ${resolved.version}`,
+        description: `Replace ${currentVersion} with ${resolved.version}`,
       });
     }
 
@@ -79,7 +81,7 @@ export class CheckExistingPackageStep {
     choices.push({
       name: "Keep current version",
       value: "keep",
-      description: `Leave ${existing.currentVersion} in ${existing.location}`,
+      description: `Leave ${currentVersion} in ${existing.location}`,
     });
 
     // Option 4: Cancel
@@ -102,7 +104,7 @@ export class CheckExistingPackageStep {
     }
 
     if (action === "keep") {
-      logger.info(chalk.gray(`Keeping ${resolved.name}@${existing.currentVersion}`));
+      logger.info(chalk.gray(`Keeping ${resolved.name}@${currentVersion}`));
       return {
         shouldProceed: false,
         cancelReason: "User chose to keep current version",

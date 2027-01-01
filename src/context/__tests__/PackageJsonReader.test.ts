@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { join } from "path";
-import { PackageJsonReader } from "../PackageJsonReader";
+import { getSpecs, PackageJsonReader } from "../PackageJsonReader";
 
 const FIXTURE_PATH = join(__dirname, "fixtures/package.json");
 
@@ -136,5 +136,18 @@ describe("PackageJsonReader", () => {
 
       expect(reader.getPackageVersion("nonexistent")).toBeUndefined();
     });
+  });
+
+  it("finds where a package is listed", () => {
+    const reader = new PackageJsonReader(FIXTURE_PATH);
+    Object.assign(reader.raw, { optionalDependencies: { ms: "2.1.3" } });
+
+    expect(reader.findPlace("typescript")).toBe("devDependencies");
+    expect(reader.findPlace("ms")).toBe("optionalDependencies");
+    expect(reader.findPlace("nonexistent")).toBeUndefined();
+  });
+
+  it("lists what package.json asks for, whatever else is in it", () => {
+    expect(getSpecs({ dependencies: { a: "1.0.0" }, peerDependencies: { b: "2.0.0" }, optionalDependencies: { c: 3 as never } })).toStrictEqual([["a", "1.0.0"], ["b", "2.0.0"]]);
   });
 });

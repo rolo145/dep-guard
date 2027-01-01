@@ -6,9 +6,6 @@ const mockRunnerInstance = {
 
 const mockConfirmationInstance = {
   showHeader: vi.fn(),
-  showCheckingAges: vi.fn(() => ({ stop: vi.fn() })),
-  showAges: vi.fn(),
-  showAgesNotChecked: vi.fn(),
   confirmRun: vi.fn(),
   showProgress: vi.fn(),
   showSuccess: vi.fn(),
@@ -16,12 +13,20 @@ const mockConfirmationInstance = {
 };
 
 const { checkAges } = vi.hoisted(() => ({ checkAges: vi.fn() }));
-vi.mock("../LockfileAgeService", () => ({
-  LockfileAgeService: class {
-    check = checkAges;
+vi.mock("../../lockfile/LockfileCheckService", () => ({
+  LockfileCheckService: class {
+    areAgesFine = checkAges;
+    acceptListed = acceptListed;
   },
 }));
 
+const { gap, acceptListed } = vi.hoisted(() => ({ gap: { find: vi.fn(), show: vi.fn() }, acceptListed: vi.fn() }));
+vi.mock("../../scfw/ScfwCoverageService", () => ({
+  ScfwCoverageService: class {
+    findGap = gap.find;
+    showGap = gap.show;
+  },
+}));
 vi.mock("../BootstrapInstallRunner", () => ({
   BootstrapInstallRunner: class {
     run = mockRunnerInstance.run;
@@ -31,9 +36,6 @@ vi.mock("../BootstrapInstallRunner", () => ({
 vi.mock("../BootstrapInstallConfirmation", () => ({
   BootstrapInstallConfirmation: class {
     showHeader = mockConfirmationInstance.showHeader;
-    showCheckingAges = mockConfirmationInstance.showCheckingAges;
-    showAges = mockConfirmationInstance.showAges;
-    showAgesNotChecked = mockConfirmationInstance.showAgesNotChecked;
     confirmRun = mockConfirmationInstance.confirmRun;
     showProgress = mockConfirmationInstance.showProgress;
     showSuccess = mockConfirmationInstance.showSuccess;
@@ -52,6 +54,8 @@ describe("BootstrapInstallService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    gap.find.mockReturnValue(null);
+    checkAges.mockResolvedValue(true);
 
     mockSpinner = { succeed: vi.fn(), fail: vi.fn() };
     mockConfirmationInstance.showProgress.mockReturnValue(mockSpinner);
@@ -201,37 +205,35 @@ describe("BootstrapInstallService", () => {
     });
   });
 
-  describe("the age of locked versions", () => {
-    const AGES = { checked: 1, tooNew: [], unknown: [], elsewhere: {} };
+  it.each([true, false])("asks differently by the age of locked versions: %s", async (isFine) => {
+    checkAges.mockResolvedValue(isFine);
+    mockConfirmationInstance.confirmRun.mockResolvedValue(false);
 
-    beforeEach(() => {
-      mockConfirmationInstance.confirmRun.mockResolvedValue(false);
-    });
+    await service.run();
 
-    it.each([true, false])("decides how the question is asked: %s", async (isFine) => {
-      checkAges.mockResolvedValue(AGES);
-      mockConfirmationInstance.showAges.mockReturnValue(isFine);
+    // All of them, whatever is installed
+    expect(checkAges).toHaveBeenCalledWith();
+    expect(mockConfirmationInstance.confirmRun).toHaveBeenCalledWith(isFine);
+  });
 
-      await service.run();
+  it("asks with No as the default when scfw can't check it, but not when npm installs without scfw", async () => {
+    gap.find.mockReturnValue("scfw doesn't see workspaces");
+    mockConfirmationInstance.confirmRun.mockResolvedValue(false);
 
-      expect(mockConfirmationInstance.confirmRun).toHaveBeenCalledWith(isFine);
-    });
+    await service.run();
+    expect(gap.show).toHaveBeenCalledWith("scfw doesn't see workspaces");
+    expect(mockConfirmationInstance.confirmRun).toHaveBeenLastCalledWith(false);
 
-    it("doesn't matter without a lockfile", async () => {
-      checkAges.mockResolvedValue(null);
+    await new BootstrapInstallService(mockContext, true).run();
+    expect(mockConfirmationInstance.confirmRun).toHaveBeenLastCalledWith(true);
+  });
 
-      await service.run();
+  it.each([true, false])("takes what was listed for accepted only after a Yes: %s", async (answer) => {
+    mockConfirmationInstance.confirmRun.mockResolvedValue(answer);
+    mockRunnerInstance.run.mockReturnValue({ success: true });
 
-      expect(mockConfirmationInstance.confirmRun).toHaveBeenCalledWith(true);
-    });
+    await service.run();
 
-    it("is not taken for fine when it can't be checked", async () => {
-      checkAges.mockRejectedValue(new Error("Could not read package-lock.json"));
-
-      await service.run();
-
-      expect(mockConfirmationInstance.showAgesNotChecked).toHaveBeenCalledWith("Could not read package-lock.json");
-      expect(mockConfirmationInstance.confirmRun).toHaveBeenCalledWith(false);
-    });
+    expect(acceptListed).toHaveBeenCalledTimes(answer ? 1 : 0);
   });
 });

@@ -4,11 +4,13 @@
  * npm applies --before only to versions it has to look up. What package-lock.json already holds it installs as it is,
  * so those versions are checked here.
  *
- * @module install/bootstrap/LockfileAgeService
+ * @module install/lockfile/LockfileAgeService
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import { type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
+import { getSpecs, type PackageJson } from "../../context/PackageJsonReader";
+import { findLeftOut, getPackageName, getRegistryPackage, isInstalled, type Lockfile, readLockfile, readManifests } from "../../context/lockfile";
 import { NPM_REGISTRY_URL, MAX_CONCURRENT_LOOKUPS, REGISTRY_TIMEOUT_MS } from "../../constants/network";
+import { VersionAnalyzer } from "../../ncu/VersionAnalyzer";
 import { getPackageUrl } from "../../ncu/registry";
 
 /** What is known about the locked versions */
@@ -21,18 +23,30 @@ export interface LockfileAges {
   unknown: string[];
   /** Packages from elsewhere by where: git, a URL, another registry */
   elsewhere: Record<string, string[]>;
-}
-
-interface LockedVersion {
-  name: string;
-  version: string;
+  /** Whether some of those are asked for only by a dependency, which npm refuses unless told otherwise */
+  hasIndirect: boolean;
 }
 
 /** Enough to tell that nothing of a package is new, and much smaller than all its metadata */
 const SHORT_METADATA = { accept: "application/vnd.npm.install-v1+json" };
 
-/** The address of a published version, which nothing may follow: "/@vue/reactivity/-/reactivity-3.5.0.tgz" */
-const TARBALL = /^\/((?:@[\w.~-]+\/)?([\w.~-]+))\/-\/([\w.~-]+)-(\d+\.\d+\.\d+(?:-[\w.-]+)?)\.tgz$/;
+/** An archive of a package, wherever it is */
+const ARCHIVE = /\.(?:tgz|tar|tar\.gz)$/i;
+
+/**
+ * Whether a package comes from elsewhere than the registry. Only forms known to be fine are let through: npm reads many
+ * things as an address of a git repository.
+ */
+function isOutside(spec: string): boolean {
+  const text = spec.trim();
+  if (/^(?:npm|workspace|catalog):/i.test(text)) return false;
+  if (ARCHIVE.test(text)) return true;
+  // A folder is the project's own
+  return /[:/]/.test(text) && !/^(?:file:|link:|\.{1,2}[\\/]|~[\\/]|[\\/]|[a-z]:[\\/])/i.test(text);
+}
+
+/** How many packages asking for the same alias are looked up */
+const MAX_ASKED = 5;
 
 /** After this many packages without an answer the rest isn't asked for */
 const MAX_FAILURES = 10;
@@ -51,31 +65,54 @@ export class LockfileAgeService {
   }
 
   /**
-   * Checks every version in the lockfile against the safety buffer
+   * Checks the versions in the lockfile against the safety buffer
    *
-   * @returns What was found, null without a lockfile
+   * @param onlyMissing - Leave out what is in node_modules already: installing something else brings nothing new there
    * @throws Error when the lockfile can't be read
    */
-  async check(): Promise<LockfileAges | null> {
-    const packages = readLockfile()?.packages;
-    if (!packages) return null;
-
+  async check(onlyMissing: boolean = false): Promise<LockfileAges> {
+    const lockfile = readLockfile();
+    const { packages, root } = lockfile;
+    const leftOut = onlyMissing ? findLeftOut(lockfile) : new Set<string>();
+    const renamed: { path: string; name: string }[] = [];
+    const indirect = new Set<string>();
     const byName = new Map<string, Set<string>>();
     const elsewhere = new Map<string, Set<string>>();
+    const addElsewhere = (source: string, name: string): void => {
+      elsewhere.set(source, (elsewhere.get(source) ?? new Set()).add(name));
+    };
     Object.entries(packages).forEach(([path, entry]) => {
       // Folders of this project, and what comes inside another package and is as old as that one
       if (!path.includes("node_modules/") || entry.link || this.isBundled(path, packages)) return;
 
-      const locked = this.getLockedVersion(path, entry);
+      if (onlyMissing && (leftOut.has(path) || isInstalled(lockfile, path))) return;
+
+      const locked = getRegistryPackage(path, entry);
       if (!locked) {
-        const source = this.getSource(entry.resolved!);
-        elsewhere.set(source, (elsewhere.get(source) ?? new Set()).add(this.getName(path)));
+        addElsewhere(this.getSource(entry.resolved ?? entry.version ?? "an unknown place"), getPackageName(path));
+        indirect.add(getPackageName(path));
         return;
       }
+      if (locked.name !== getPackageName(path)) renamed.push({ path, name: locked.name });
       byName.set(locked.name, (byName.get(locked.name) ?? new Set()).add(locked.version));
     });
 
+    // What package.json asks for can be missing in the lockfile, or there is none
+    const named = new Set([...elsewhere.values()].flatMap((names) => [...names]));
+    const outside = readManifests(root).flatMap(getSpecs).filter(([, spec]) => isOutside(spec));
+    outside.forEach(([name]) => indirect.delete(name));
+    outside.filter(([name]) => !named.has(name)).forEach(([name, spec]) => {
+      const path = `node_modules/${name}`;
+      if (!(onlyMissing && path in packages && isInstalled(lockfile, path))) addElsewhere(this.getSource(spec), name);
+    });
+
+    // Installed under a name nobody gave it, it would pass for another package
+    await Promise.all(renamed.map(async ({ path, name }) => {
+      if (!await this.isAlias(path, name, lockfile)) addElsewhere(`another package, ${name}`, getPackageName(path));
+    }));
+
     const ages: LockfileAges = {
+      hasIndirect: indirect.size > 0,
       checked: 0,
       tooNew: [],
       unknown: [],
@@ -111,30 +148,28 @@ export class LockfileAgeService {
     });
   }
 
-  private getName(path: string): string {
-    return path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
+  /**
+   * Whether a package really asks for another one under this name. The lockfile alone could say anything, so what a
+   * dependency asks for is looked up in the registry.
+   */
+  private async isAlias(path: string, target: string, { packages, root }: Lockfile): Promise<boolean> {
+    const name = getPackageName(path);
+    const isTarget = (spec: unknown): boolean => typeof spec === "string" && VersionAnalyzer.parseAlias(spec)?.name === target;
+    if (readManifests(root).flatMap(getSpecs).some(([alias, spec]) => alias === name && isTarget(spec))) return true;
+
+    const asking = Object.entries(packages).filter(([from, entry]) => from.includes("node_modules/") && getSpecs(entry as PackageJson).some(([alias, spec]) => alias === name && isTarget(spec)));
+    const answers = await Promise.all(asking.slice(0, MAX_ASKED).map(async ([from, entry]) => {
+      const found = getRegistryPackage(from, entry);
+      if (!found) return false;
+      const { dependencies, optionalDependencies } = await this.load<PackageJson>(found.name, {}, 2, `/${found.version}`).catch((): PackageJson => ({}));
+      return isTarget({ ...dependencies, ...(optionalDependencies as Record<string, string> | undefined) }[name]);
+    }));
+    return answers.includes(true);
   }
 
   /** Where an address leads, short enough to read: the host, or the whole address when it has none */
   private getSource(resolved: string): string {
     return URL.canParse(resolved) ? new URL(resolved).host || resolved : resolved;
-  }
-
-  /**
-   * Reads what will be downloaded from the address, which is what npm goes by; the names beside it are only labels.
-   *
-   * @returns Null when it isn't exactly an address of a version in the public registry
-   */
-  private getLockedVersion(path: string, { name, version, resolved }: LockedEntry): LockedVersion | null {
-    if (!resolved) {
-      // npm can leave addresses out (omit-lockfile-registry-resolved)
-      return { name: name ?? this.getName(path), version: version ?? "" };
-    }
-    if (!URL.canParse(resolved)) return null;
-
-    const { origin, username, pathname, search, hash } = new URL(resolved);
-    const [, wanted, last, file, found] = TARBALL.exec(pathname.replace(/%2f/gi, "/")) ?? [];
-    return origin === NPM_REGISTRY_URL && !username && !search && !hash && wanted && file === last ? { name: wanted, version: found } : null;
   }
 
   private async checkPackage(name: string, versions: string[], ages: LockfileAges): Promise<void> {
@@ -156,7 +191,8 @@ export class LockfileAgeService {
           return;
         }
         ages.checked += 1;
-        if (new Date(time[version]) > cutoff) ages.tooNew.push({ spec, publishedAt: time[version] });
+        // Also a date that is none
+        if (!(new Date(time[version]) <= cutoff)) ages.tooNew.push({ spec, publishedAt: time[version] });
       });
     } catch {
       this.failures += 1;
@@ -164,16 +200,16 @@ export class LockfileAgeService {
     }
   }
 
-  private async load<Metadata>(name: string, headers: Record<string, string> = {}, attempts = 2): Promise<Metadata> {
+  private async load<Metadata>(name: string, headers: Record<string, string> = {}, attempts = 2, rest = ""): Promise<Metadata> {
     try {
-      const answer = await fetch(getPackageUrl(name), { headers, signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
+      const answer = await fetch(getPackageUrl(name) + rest, { headers, signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
       if (answer.status === 404) attempts = 1;
       if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
       return await answer.json() as Metadata;
     } catch (error) {
       if (attempts === 1) throw error;
       await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
-      return this.load(name, headers, attempts - 1);
+      return this.load(name, headers, attempts - 1, rest);
     }
   }
 }

@@ -12,6 +12,9 @@ import { runWithOutput } from "../../../utils/command";
 
 const READY = { success: true, output: "Dry-run: exiting without running command." };
 
+/** Nothing from git or other addresses that only a dependency asks for */
+const LIMITS = ["--allow-git=root", "--allow-remote=root"];
+
 describe("SCFWRunner", () => {
   const mockContext = ExecutionContextFactory.createMock({
     cutoffIso: "2024-01-01T00:00:00.000Z",
@@ -40,6 +43,7 @@ describe("SCFWRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
       ]);
     });
 
@@ -70,6 +74,7 @@ describe("SCFWRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
       ]);
     });
 
@@ -150,6 +155,7 @@ describe("SCFWRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
         "--save-dev",
       ]);
     });
@@ -169,6 +175,7 @@ describe("SCFWRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
         "--save-prod",
       ]);
     });
@@ -188,6 +195,7 @@ describe("SCFWRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
       ]);
     });
 

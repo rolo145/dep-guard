@@ -8,6 +8,7 @@
 import { tryRunCommand } from "../../utils/command";
 import { ERROR_ON_BLOCK, requireWorkingScfw } from "../scfw/blocking";
 import { markInstallStarted } from "../../errors";
+import { getSourceLimits } from "../../utils/npm";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
 export interface BootstrapInstallResult {
@@ -61,6 +62,7 @@ export class BootstrapInstallRunner {
       "--ignore-scripts",
       "--before",
       this.context.cutoffIso,
+      ...getSourceLimits(),
     ]);
 
     return {
@@ -81,6 +83,7 @@ export class BootstrapInstallRunner {
       "--ignore-scripts",
       "--before",
       this.context.cutoffIso,
+      ...getSourceLimits(),
     ]);
 
     return {

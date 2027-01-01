@@ -10,6 +10,9 @@ vi.mock("../../../utils/command", () => ({
 
 import { runWithOutput, tryRunCommand } from "../../../utils/command";
 
+/** Nothing from git or other addresses that only a dependency asks for */
+const LIMITS = ["--allow-git=root", "--allow-remote=root"];
+
 describe("BootstrapInstallRunner", () => {
   let mockContext: IExecutionContext;
 
@@ -59,6 +62,7 @@ describe("BootstrapInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         mockContext.cutoffIso,
+        ...LIMITS,
       ]);
     });
 
@@ -103,6 +107,7 @@ describe("BootstrapInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         mockContext.cutoffIso,
+        ...LIMITS,
       ]);
     });
 

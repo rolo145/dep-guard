@@ -28,6 +28,9 @@ vi.mock("../NPQConfirmation", () => ({
   },
 }));
 
+const { findOsvGap } = vi.hoisted(() => ({ findOsvGap: vi.fn(async (): Promise<string | null> => null) }));
+vi.mock("../osv", () => ({ findOsvGap }));
+
 import { NPQService } from "../NPQService";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
@@ -57,47 +60,47 @@ describe("NPQService", () => {
   });
 
   describe("runSecurityCheck()", () => {
-    it("shows check started message", () => {
+    it("shows check started message", async () => {
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "lodash@5.0.0", passed: true, outputLines: [] });
 
-      service.runSecurityCheck("lodash@5.0.0");
+      await service.runSecurityCheck("lodash@5.0.0");
 
       expect(mockConfirmationInstance.showCheckStarted).toHaveBeenCalledWith("lodash@5.0.0");
     });
 
-    it("runs NPQ check via checkCapturingOutput", () => {
+    it("runs NPQ check via checkCapturingOutput", async () => {
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "lodash@5.0.0", passed: true, outputLines: [] });
 
-      service.runSecurityCheck("lodash@5.0.0");
+      await service.runSecurityCheck("lodash@5.0.0");
 
       expect(mockRunnerInstance.checkCapturingOutput).toHaveBeenCalledWith("lodash@5.0.0");
     });
 
-    it("displays result", () => {
+    it("displays result", async () => {
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "lodash@5.0.0", passed: true, outputLines: [] });
 
-      service.runSecurityCheck("lodash@5.0.0");
+      await service.runSecurityCheck("lodash@5.0.0");
 
       expect(mockConfirmationInstance.displayResult).toHaveBeenCalledWith("lodash@5.0.0", true);
     });
 
-    it("returns true when check passes", () => {
+    it("returns true when check passes", async () => {
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "lodash@5.0.0", passed: true, outputLines: [] });
 
-      const result = service.runSecurityCheck("lodash@5.0.0");
+      const result = await service.runSecurityCheck("lodash@5.0.0");
 
       expect(result).toBeTruthy();
     });
 
-    it("returns false when check fails", () => {
+    it("returns false when check fails", async () => {
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "malicious@1.0.0", passed: false, outputLines: ["Supply Chain Security - Malware detected"] });
 
-      const result = service.runSecurityCheck("malicious@1.0.0");
+      const result = await service.runSecurityCheck("malicious@1.0.0");
 
       expect(result).toBeFalsy();
     });
 
-    it("prints captured issue lines to console", () => {
+    it("prints captured issue lines to console", async () => {
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({
         packageSpec: "pkg@1.0.0",
@@ -105,18 +108,18 @@ describe("NPQService", () => {
         outputLines: ["Supply Chain Security - No provenance", "Package Health - Old package"],
       });
 
-      service.runSecurityCheck("pkg@1.0.0");
+      await service.runSecurityCheck("pkg@1.0.0");
 
       expect(consoleSpy).toHaveBeenCalledWith("  Supply Chain Security - No provenance");
       expect(consoleSpy).toHaveBeenCalledWith("  Package Health - Old package");
       consoleSpy.mockRestore();
     });
 
-    it("does not print anything when there are no issues", () => {
+    it("does not print anything when there are no issues", async () => {
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "safe@1.0.0", passed: true, outputLines: [] });
 
-      service.runSecurityCheck("safe@1.0.0");
+      await service.runSecurityCheck("safe@1.0.0");
 
       expect(consoleSpy).not.toHaveBeenCalled();
       consoleSpy.mockRestore();
@@ -137,8 +140,8 @@ describe("NPQService", () => {
       mockRunnerInstance.checkCapturingOutput.mockReset();
     });
 
-    it("shows the check as failed", () => {
-      expect(service.runSecurityCheck("pkg@1.0.0")).toBe(false);
+    it("shows the check as failed", async () => {
+      expect(await service.runSecurityCheck("pkg@1.0.0")).toBe(false);
       expect(mockConfirmationInstance.displayResult).toHaveBeenCalledWith("pkg@1.0.0", false);
     });
 
@@ -281,5 +284,12 @@ describe("NPQService", () => {
 
       expect(result).toStrictEqual([{ name: "risky-pkg", version: "1.0.0" }]);
     });
+  });
+
+  it("doesn't call it passed when the vulnerabilities could not be looked up", async () => {
+    mockRunnerInstance.checkCapturingOutput.mockReturnValue({ packageSpec: "ms@2.1.3", passed: true, outputLines: [] });
+    findOsvGap.mockResolvedValueOnce("NOT EVALUATED: OSV");
+
+    expect(await service.runSecurityCheck("ms@2.1.3")).toBeFalsy();
   });
 });

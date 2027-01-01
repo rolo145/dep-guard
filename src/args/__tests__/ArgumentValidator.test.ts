@@ -238,4 +238,8 @@ describe("ArgumentValidator", () => {
       });
     });
   });
+
+  it.each(["--registry=x", "-g", "-g@1.0.0"])("refuses the name %s, which npm would read as an option", (name) => {
+    expect(() => ArgumentValidator.validatePackageName(name)).toThrow(InvalidFormatError);
+  });
 });

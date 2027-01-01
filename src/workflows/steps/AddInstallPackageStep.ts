@@ -1,7 +1,10 @@
 import type { ConfirmedPackage, InstalledPackage } from "../add/types";
 import type { IExecutionContext } from "../../context/IExecutionContext";
+import { PackageJsonReader } from "../../context/PackageJsonReader";
 import { SCFWRunner } from "../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../install/npm/NpmInstallRunner";
+import { LockfileCheckService } from "../../install/lockfile/LockfileCheckService";
+import { ScfwCoverageService } from "../../install/scfw/ScfwCoverageService";
 import { CIInstallService } from "../../install/ci/CIInstallService";
 import { logger } from "../../logger";
 import chalk from "chalk";
@@ -10,6 +13,8 @@ export interface InstallResult {
   success: boolean;
   package?: InstalledPackage;
   errorMessage?: string;
+  /** Set when the user said no */
+  cancelReason?: string;
 }
 
 export class AddInstallPackageStep {
@@ -17,10 +22,14 @@ export class AddInstallPackageStep {
   private readonly scfwRunner: SCFWRunner | null;
   private readonly npmRunner: NpmInstallRunner | null;
   private readonly ciInstall: CIInstallService;
+  private readonly lockfile: LockfileCheckService;
+  private readonly coverage: ScfwCoverageService | null;
 
   constructor(context: IExecutionContext, useNpmFallback: boolean) {
     this.context = context;
     this.ciInstall = new CIInstallService();
+    this.lockfile = new LockfileCheckService(context);
+    this.coverage = useNpmFallback ? null : new ScfwCoverageService(context);
 
     if (useNpmFallback) {
       this.scfwRunner = null;
@@ -34,8 +43,12 @@ export class AddInstallPackageStep {
   async execute(confirmed: ConfirmedPackage): Promise<InstallResult> {
     const packageSpec = `${confirmed.name}@${confirmed.version}`;
 
-    // Step 1: Install the package
+    // Step 1: Install the package, and whatever else the lockfile brings with it
     logger.newLine();
+    if (!await this.lockfile.allowOthers() || !(await this.coverage?.allowGap([packageSpec], confirmed.before) ?? true)) {
+      return { success: false, cancelReason: "Nothing was installed" };
+    }
+
     const installSpinner = logger.spinner(`Installing ${packageSpec}...`);
 
     const installResult = this.installPackage(packageSpec, confirmed);
@@ -94,7 +107,8 @@ export class AddInstallPackageStep {
   }
 
   private showSummary(pkg: ConfirmedPackage): void {
-    const location = pkg.saveDev ? "devDependencies" : "dependencies";
+    // npm leaves a package where it was, also in optionalDependencies or peerDependencies
+    const location = new PackageJsonReader().findPlace(pkg.name) ?? (pkg.saveDev ? "devDependencies" : "dependencies");
 
     logger.info(chalk.cyan("📦 Installed to:") + ` ${location}`);
 

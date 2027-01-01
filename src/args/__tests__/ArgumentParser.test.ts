@@ -554,4 +554,11 @@ describe("ArgumentParser", () => {
   it("refuses more days than can be counted", () => {
     expect(() => new ArgumentParser(["--days=99999999999"], "install").parse()).toThrow("out of range");
   });
+
+  it("takes --allow-unchecked only where nobody is asked", () => {
+    expect(new ArgumentParser(["ms@2.1.3", "--allow-unchecked"], "scfw").parse().allowUnchecked).toBeTruthy();
+    expect(new ArgumentParser(["--dry-run", "--allow-unchecked"], "update").parse().allowUnchecked).toBeTruthy();
+    expect(() => new ArgumentParser(["--allow-unchecked"], "install").parse()).toThrow("--allow-unchecked");
+    expect(() => new ArgumentParser(["--allow-unchecked"], "update").parse()).toThrow("--allow-unchecked");
+  });
 });

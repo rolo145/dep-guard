@@ -21,6 +21,14 @@ vi.mock("../../context/ExecutionContextFactory", () => ({
   },
 }));
 
+const { coverage } = vi.hoisted(() => ({ coverage: { allowGap: vi.fn(), findGap: vi.fn(), showGap: vi.fn() } }));
+vi.mock("../../install/scfw/ScfwCoverageService", () => ({
+  ScfwCoverageService: class {
+    constructor() {
+      Object.assign(this, coverage);
+    }
+  },
+}));
 vi.mock("../../install/scfw/SCFWRunner");
 vi.mock("../../install/npm/NpmInstallRunner");
 
@@ -45,6 +53,7 @@ describe("ScfwWorkflowOrchestrator", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    coverage.findGap.mockReturnValue(null);
     stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
     mockSCFWRunner = { install: vi.fn().mockReturnValue({ packageSpecs: [], success: true }) };
@@ -342,6 +351,30 @@ describe("ScfwWorkflowOrchestrator", () => {
       const output = JSON.parse(stdoutSpy.mock.calls[0][0] as string);
       expect(output.success).toBe(false);
       expect(output.error).toContain("SCFW crashed");
+    });
+  });
+
+  describe("what scfw can't check", () => {
+    const run = async (allowUnchecked: boolean, useNpmFallback = false) => {
+      const { exitCode } = await new ScfwWorkflowOrchestrator({ packageSpecs: ["ms@2.1.3"], useNpmFallback, days: 7, scripts: SCRIPTS, json: true, allowUnchecked }).execute();
+      return { exitCode, ...JSON.parse(stdoutSpy.mock.calls[0][0] as string) };
+    };
+
+    it("is not installed, and the answer says why", async () => {
+      coverage.findGap.mockReturnValue("scfw doesn't see workspaces");
+
+      expect(await run(false)).toMatchObject({ exitCode: 1, success: false, unchecked: "scfw doesn't see workspaces", error: expect.stringContaining("--allow-unchecked") });
+      expect(mockSCFWRunner.install).not.toHaveBeenCalled();
+    });
+
+    it("is installed with --allow-unchecked, and the answer still says so", async () => {
+      coverage.findGap.mockReturnValue("scfw doesn't see workspaces");
+
+      expect(await run(true)).toMatchObject({ exitCode: 0, success: true, unchecked: "scfw doesn't see workspaces" });
+    });
+
+    it("is everything when npm installs without scfw", async () => {
+      expect(await run(false, true)).toMatchObject({ exitCode: 0, unchecked: "scfw is not installed" });
     });
   });
 });

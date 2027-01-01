@@ -10,6 +10,7 @@ import type { PackageSelection } from "../ncu";
 import type { IExecutionContext } from "../context/IExecutionContext";
 import { logger } from "../logger";
 import { NPQRunner } from "./NPQRunner";
+import { findOsvGap } from "./osv";
 import { NPQConfirmation } from "./NPQConfirmation";
 
 export interface NPQValidationResult {
@@ -44,7 +45,7 @@ export class NPQService {
    * @param packageSpec - Package specification (e.g., "chalk@5.0.0")
    * @returns True if NPQ check passed, false if failed
    */
-  runSecurityCheck(packageSpec: string): boolean {
+  async runSecurityCheck(packageSpec: string): Promise<boolean> {
     this.confirmation.showCheckStarted(packageSpec);
 
     // Print captured issue lines to the terminal to replicate the stdio:inherit behaviour.
@@ -52,8 +53,9 @@ export class NPQService {
     let passed = false;
     try {
       const result = this.runner.checkCapturingOutput(packageSpec);
-      result.outputLines.forEach((line) => console.log("  " + line));
-      passed = result.passed;
+      const gap = await findOsvGap(packageSpec, result.outputLines);
+      [...result.outputLines, ...gap ? [gap] : []].forEach((line) => console.log("  " + line));
+      passed = result.passed && !gap;
     } catch (err) {
       logger.error(err instanceof Error ? err.message : String(err));
     }
@@ -74,7 +76,7 @@ export class NPQService {
 
     this.confirmation.showPackageHeader(packageSpec);
 
-    const npqPassed = this.runSecurityCheck(packageSpec);
+    const npqPassed = await this.runSecurityCheck(packageSpec);
     const confirmed = await this.confirmation.confirm(packageSpec, npqPassed);
     return { confirmed, npqPassed };
   }

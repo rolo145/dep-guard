@@ -10,6 +10,9 @@ vi.mock("../../../utils/command", () => ({
 
 import { tryRunCommand } from "../../../utils/command";
 
+/** Nothing from git or other addresses that only a dependency asks for */
+const LIMITS = ["--allow-git=root", "--allow-remote=root"];
+
 describe("NpmInstallRunner", () => {
   const mockContext = ExecutionContextFactory.createMock({
     cutoffIso: "2024-01-01T00:00:00.000Z",
@@ -35,6 +38,7 @@ describe("NpmInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
       ]);
     });
 
@@ -62,6 +66,7 @@ describe("NpmInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
       ]);
     });
 
@@ -108,6 +113,7 @@ describe("NpmInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
         "--save-dev",
       ]);
     });
@@ -124,6 +130,7 @@ describe("NpmInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
         "--save-prod",
       ]);
     });
@@ -140,6 +147,7 @@ describe("NpmInstallRunner", () => {
         "--ignore-scripts",
         "--before",
         "2024-01-01T00:00:00.000Z",
+        ...LIMITS,
       ]);
     });
 

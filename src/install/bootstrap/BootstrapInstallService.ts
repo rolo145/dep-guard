@@ -8,7 +8,8 @@
  */
 import { BootstrapInstallRunner } from "./BootstrapInstallRunner";
 import { BootstrapInstallConfirmation } from "./BootstrapInstallConfirmation";
-import { LockfileAgeService } from "./LockfileAgeService";
+import { ScfwCoverageService } from "../scfw/ScfwCoverageService";
+import { LockfileCheckService } from "../lockfile/LockfileCheckService";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { InstallationFailureError } from "../../errors";
 import type { ServiceResult } from "../../types/ServiceResult";
@@ -22,12 +23,14 @@ import type { ServiceResult } from "../../types/ServiceResult";
 export class BootstrapInstallService {
   private readonly runner: BootstrapInstallRunner;
   private readonly confirmation: BootstrapInstallConfirmation;
-  private readonly ages: LockfileAgeService;
+  private readonly lockfile: LockfileCheckService;
+  private readonly coverage: ScfwCoverageService | null;
 
   constructor(context: IExecutionContext, useNpmFallback: boolean) {
     this.runner = new BootstrapInstallRunner(context, useNpmFallback);
     this.confirmation = new BootstrapInstallConfirmation(context, useNpmFallback);
-    this.ages = new LockfileAgeService(context);
+    this.lockfile = new LockfileCheckService(context);
+    this.coverage = useNpmFallback ? null : new ScfwCoverageService(context);
   }
 
   /**
@@ -44,10 +47,16 @@ export class BootstrapInstallService {
   async run(): Promise<ServiceResult> {
     this.confirmation.showHeader();
 
-    const shouldRun = await this.confirmation.confirmRun(await this.areAgesFine());
+    const areAgesFine = await this.lockfile.areAgesFine();
+    const gap = await this.coverage?.findGap();
+    if (gap) this.coverage?.showGap(gap);
+
+    const isFine = areAgesFine && !gap;
+    const shouldRun = await this.confirmation.confirmRun(isFine);
     if (!shouldRun) {
       return null;
     }
+    this.lockfile.acceptListed();
 
     const spinner = this.confirmation.showProgress();
     const result = this.runner.run();
@@ -59,22 +68,5 @@ export class BootstrapInstallService {
 
     this.confirmation.showFailure(spinner);
     throw new InstallationFailureError("Bootstrap installation failed");
-  }
-
-  /**
-   * Checks the versions npm takes from the lockfile without looking at their age
-   */
-  private async areAgesFine(): Promise<boolean> {
-    const spinner = this.confirmation.showCheckingAges();
-    try {
-      const ages = await this.ages.check();
-      spinner.stop();
-      // Without a lockfile and node_modules npm looks everything up, and --before applies
-      return ages ? this.confirmation.showAges(ages) : true;
-    } catch (error) {
-      spinner.stop();
-      this.confirmation.showAgesNotChecked(error instanceof Error ? error.message : String(error));
-      return false;
-    }
   }
 }

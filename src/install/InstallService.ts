@@ -9,6 +9,7 @@
 import type { PackageSelection } from "../ncu";
 import type { IExecutionContext } from "../context/IExecutionContext";
 import { InstallRunner } from "./InstallRunner";
+import { LockfileCheckService } from "./lockfile/LockfileCheckService";
 import type { ServiceResult } from "../types/ServiceResult";
 
 /**
@@ -19,6 +20,7 @@ import type { ServiceResult } from "../types/ServiceResult";
  */
 export class InstallService {
   private runner: InstallRunner;
+  private lockfile: LockfileCheckService;
 
   /**
    * Creates a new InstallService instance.
@@ -28,6 +30,7 @@ export class InstallService {
    */
   constructor(context: IExecutionContext, useNpmFallback: boolean = false) {
     this.runner = new InstallRunner(context, useNpmFallback);
+    this.lockfile = new LockfileCheckService(context);
   }
 
   /**
@@ -56,7 +59,7 @@ export class InstallService {
    * @returns True if installation succeeded, false if skipped
    */
   async installPackages(packages: PackageSelection[]): Promise<boolean> {
-    return await this.runner.runSCFW(packages);
+    return await this.lockfile.allowOthers() && await this.runner.runSCFW(packages);
   }
 
   /**

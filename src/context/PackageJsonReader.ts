@@ -21,6 +21,17 @@ export interface PackageJson {
   [key: string]: unknown;
 }
 
+/** Where a package can be asked for */
+const PLACES = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
+/**
+ * Lists every package a package.json asks for, with what it says about it
+ */
+export function getSpecs(data: PackageJson): [string, string][] {
+  return PLACES.flatMap((place) => Object.entries((data[place] ?? {}) as Record<string, unknown>))
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string");
+}
+
 /**
  * Reads and provides access to package.json data.
  */
@@ -93,5 +104,13 @@ export class PackageJsonReader {
    */
   getPackageVersion(name: string): string | undefined {
     return this.data.dependencies?.[name] ?? this.data.devDependencies?.[name];
+  }
+
+  /**
+   * Finds which dependencies a package is listed in
+   */
+  findPlace(name: string): string | undefined {
+    return PLACES
+      .find((place) => name in (this.data[place] as Record<string, string> | undefined ?? {}));
   }
 }

@@ -159,23 +159,40 @@ describe("AllowlistReader", () => {
       expect(result.unmatched).toStrictEqual(["Package published days ago"]);
     });
 
-    it("matches wildcard at start of pattern", () => {
-      vi.mocked(readFileSync).mockReturnValue(
-        JSON.stringify({ pkg: ["* security issue found"] })
-      );
-      const reader = new AllowlistReader();
+    it.each([
+      ["says nothing of its own", "*", "Package Health - Detected an old package: created 8 years ago"],
+      ["covers a whole category", "Package Health - *", "Package Health - Detected an old package: created 8 years ago"],
+      ["starts with any text", "* security issue found", "Critical security issue found"],
+      ["would cover vulnerabilities found later", "Supply Chain Security - * vulnerabilities found by OSV for some-pkg", "Supply Chain Security - 5 vulnerabilities found by OSV for some-pkg"],
+      ["would cover malware", "Malware check says * malicious", "Malware check says it is malicious"],
+    ])("refuses a pattern that %s", (_what, pattern, message) => {
+      vi.mocked(readFileSync).mockReturnValue(JSON.stringify({ pkg: [pattern] }));
 
-      const result = reader.check("pkg", ["Critical security issue found"]);
-
-      expect(result.allAllowlisted).toBe(true);
+      expect(new AllowlistReader().check("pkg", [message]).unmatched).toStrictEqual([message]);
     });
 
-    it("matches when wildcard could match multiple words", () => {
-      const reader = new AllowlistReader();
+    it("accepts a known vulnerability word by word, and never a check that was skipped", () => {
+      const messages = ["Supply Chain Security - 5 vulnerabilities found by OSV for pkg", "NOT EVALUATED: Supply Chain Security - Signatures"];
+      vi.mocked(readFileSync).mockReturnValue(JSON.stringify({ pkg: messages }));
 
-      const result = reader.check("some-pkg", ["Contains critical remote code execution vulnerability"]);
+      expect(new AllowlistReader().check("pkg", messages)).toMatchObject({ allowlisted: [messages[0]], unmatched: [messages[1]] });
+    });
 
-      expect(result.allAllowlisted).toBe(true);
+    it("isn't slowed down by a lot of wildcards", () => {
+      vi.mocked(readFileSync).mockReturnValue(JSON.stringify({ pkg: [`aaaaaaaa${"*a".repeat(50)}*b`] }));
+      const start = performance.now();
+
+      new AllowlistReader().check("pkg", ["a".repeat(20_000)]);
+
+      expect(performance.now() - start).toBeLessThan(500);
+    });
+
+    it("ignores what is not a list of texts", () => {
+      vi.mocked(readFileSync).mockReturnValue(JSON.stringify({ pkg: "*", other: [1] }));
+
+      expect(new AllowlistReader().check("pkg", ["Some warning"]).unmatched).toHaveLength(1);
+      expect(new AllowlistReader().check("other", ["1"]).unmatched).toHaveLength(1);
+      expect(new AllowlistReader().check("toString", ["Some warning"]).unmatched).toHaveLength(1);
     });
   });
 

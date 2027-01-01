@@ -12,6 +12,7 @@ import { VersionAnalyzer } from "../ncu/VersionAnalyzer";
 import { VersionFormatter } from "../ncu/VersionFormatter";
 import { logger } from "../logger";
 import { writeJson } from "../utils/stdout";
+import { plain } from "../utils/text";
 import { isUserCancellation, logCancellation } from "../errors";
 import chalk from "chalk";
 import { ResultFactory } from "./ResultFactory";
@@ -241,11 +242,11 @@ export class WorkflowOrchestrator {
     packages.forEach((pkg) => {
       const padding = " ".repeat(maxNameLength - pkg.name.length + 2);
       const versionDisplay = VersionFormatter.formatWithHighlight(
-        pkg.currentVersion,
-        pkg.newVersion,
+        plain(pkg.currentVersion),
+        plain(pkg.newVersion),
         bumpType
       );
-      console.log(`  ${pkg.name}${padding}${versionDisplay}`);
+      console.log(`  ${plain(pkg.name)}${padding}${versionDisplay}`);
     });
   }
 }

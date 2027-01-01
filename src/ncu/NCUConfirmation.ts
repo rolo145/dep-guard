@@ -8,6 +8,7 @@
 import { checkbox } from "@inquirer/prompts";
 import { logger } from "../logger";
 import { withCancellationHandling } from "../errors";
+import { plain } from "../utils/text";
 import { PROMPT_PAGE_SIZE } from "./constants";
 import type { GroupedUpdates, PackageSelection } from "./types";
 import type { PromptChoice } from "./PromptChoiceBuilder";
@@ -25,9 +26,18 @@ export class NCUConfirmation {
 
   /**
    * Shows message when no updates are found
+   *
+   * @param isPartial - Whether some packages were not answered
    */
-  showNoUpdates(): void {
-    logger.success("All dependencies are up to date!");
+  showNoUpdates(isPartial: boolean = false): void {
+    logger.success(isPartial ? "The other dependencies are up to date" : "All dependencies are up to date!");
+  }
+
+  /**
+   * Shows packages the registry gave no version of
+   */
+  showUnanswered(names: readonly string[]): void {
+    logger.warning(`No answer about ${names.map(plain).join(", ")}: the registry failed or doesn't have them, so updates of them are not known`);
   }
 
   /**
@@ -35,8 +45,8 @@ export class NCUConfirmation {
    */
   showLeftOut(name: string, spec: string | undefined): void {
     logger.skip(spec ?
-      `${name} (${spec}) is not installed from the registry under its own name, update it by hand` :
-      `${name} is neither in dependencies nor in devDependencies, update it by hand`);
+      `${plain(name)} (${plain(spec)}) is not installed from the registry under its own name, update it by hand` :
+      `${plain(name)} is neither in dependencies nor in devDependencies, update it by hand`);
   }
 
   /**
@@ -57,7 +67,7 @@ export class NCUConfirmation {
    * Shows that nothing can be offered because no age could be checked
    */
   showNotChecked(names: readonly string[]): void {
-    logger.warning(`The age of the new versions of ${names.join(", ")} could not be checked. Try again later`);
+    logger.warning(`The age of the new versions of ${names.map(plain).join(", ")} could not be checked. Try again later`);
   }
 
   /**
