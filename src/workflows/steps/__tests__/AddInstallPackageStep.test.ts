@@ -107,7 +107,7 @@ describe("AddInstallPackageStep", () => {
 
       expect(result.success).toBeTruthy();
       expect(result.package?.installSuccess).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", false);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", false, undefined);
       expect(mockCIInstall.run).toHaveBeenCalled();
     });
 
@@ -129,7 +129,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true, undefined);
     });
 
     it("returns error when package installation fails", async () => {
@@ -198,7 +198,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", false);
+      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("vue@3.2.0", false, undefined);
       expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
     });
 
@@ -220,7 +220,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true);
+      expect(mockNpmRunner.installSingle).toHaveBeenCalledWith("typescript@5.0.0", true, undefined);
     });
   });
 
@@ -247,7 +247,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("@vue/cli@5.0.0", true);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("@vue/cli@5.0.0", true, undefined);
     });
   });
 
@@ -278,7 +278,7 @@ describe("AddInstallPackageStep", () => {
       const result = await step.execute(confirmed);
 
       expect(result.success).toBeTruthy();
-      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("lodash@4.17.21", false);
+      expect(mockSCFWRunner.installSingle).toHaveBeenCalledWith("lodash@4.17.21", false, undefined);
     });
   });
 });

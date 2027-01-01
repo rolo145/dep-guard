@@ -50,7 +50,14 @@ export class NCUConfirmation {
    * Shows message when no safe updates remain after filtering
    */
   showNoSafeUpdates(days: number): void {
-    logger.warning(`No updates available (all recent versions are less than ${days} days old)`);
+    logger.warning(`No updates available (nothing newer is at least ${days} days old)`);
+  }
+
+  /**
+   * Shows that nothing can be offered because the registry didn't answer
+   */
+  showNotChecked(names: readonly string[]): void {
+    logger.warning(`The registry didn't answer for ${names.join(", ")}. Try again later`);
   }
 
   /**

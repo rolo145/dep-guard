@@ -210,4 +210,19 @@ describe("VersionAnalyzer", () => {
       expect(VersionAnalyzer.getMaxPackageNameLength(grouped)).toBe(5);
     });
   });
+
+  describe("isNewer()", () => {
+    it.each([
+      ["7.1.3", "7.1.2"], ["8.0.0", "^7.9.9"], ["5.0.0", "5.0.0-rc.1"], ["2.0.0", "1.x"], ["3.0.0", ">=1.0.0 <2.5.0"],
+      ["6.0.0", "^4.0.0 || ^5.1.0"], ["1.0.0", "latest"], ["1.0.0", "*"], ["1.0.0", ""],
+    ])("%s is newer than %s", (version, spec) => {
+      expect(VersionAnalyzer.isNewer(version, spec)).toBeTruthy();
+    });
+
+    it.each([
+      ["7.0.6", "7.1.2"], ["7.0.6", "^7.1.2"], ["4.9.9", "5.0.0-rc.1"], ["5.0.0", "5.0.0"], ["5.0.9", "^4.0.0 || ^5.1.0"], ["1.9.9", "2"],
+    ])("%s is not newer than %s", (version, spec) => {
+      expect(VersionAnalyzer.isNewer(version, spec)).toBeFalsy();
+    });
+  });
 });

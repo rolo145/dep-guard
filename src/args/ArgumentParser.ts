@@ -17,6 +17,12 @@ import type { Subcommand } from "./SubcommandParser";
 const SCRIPT_FLAGS = ["lint", "typecheck", "test", "build"] as const;
 type ScriptFlag = typeof SCRIPT_FLAGS[number];
 
+/** Flags followed by a value, as "--days 14" or "--days=14" */
+const FLAGS_WITH_VALUES = ["--days", "-d", ...SCRIPT_FLAGS.map((flag) => `--${flag}`)];
+
+/** Flags on their own */
+const SWITCHES = ["--allow-npm-install", "--dry-run", "--json", "-D", "--save-dev"];
+
 /**
  * Parses command-line arguments into structured CLI options.
  *
@@ -30,9 +36,35 @@ export class ArgumentParser {
   private subcommand?: Subcommand;
 
   constructor(args: string[], subcommand?: Subcommand) {
-    this.args = args;
+    this.args = args.flatMap((arg) => ArgumentParser.splitValue(arg));
     this.validator = new ArgumentValidator();
     this.subcommand = subcommand;
+  }
+
+  /**
+   * Splits "--days=14" into the flag and its value
+   */
+  private static splitValue(arg: string): string[] {
+    const at = arg.indexOf("=");
+    const flag = arg.slice(0, at);
+    return at > 0 && FLAGS_WITH_VALUES.includes(flag) ? [flag, arg.slice(at + 1)] : [arg];
+  }
+
+  /**
+   * Refuses flags dep-guard doesn't know. Left out silently, a mistyped --dry-run would start the real update.
+   *
+   * @throws ValidationError for the first unknown flag
+   */
+  private refuseUnknownFlags(): void {
+    const unknown = this.args.find((arg, index) =>
+      arg.startsWith("-") &&
+      !FLAGS_WITH_VALUES.includes(arg) &&
+      !SWITCHES.includes(arg) &&
+      !FLAGS_WITH_VALUES.includes(this.args[index - 1]));
+
+    if (unknown) {
+      throw new ValidationError(unknown, `Unknown option: ${unknown}. Run 'dep-guard --help' for the options`);
+    }
   }
 
   /**
@@ -52,10 +84,6 @@ export class ArgumentParser {
    */
   parsePackageArgs(): string[] {
     const result: string[] = [];
-    const flagsWithValues = [
-      "--days", "-d",
-      "--lint", "--typecheck", "--test", "--build",
-    ];
 
     for (let i = 0; i < this.args.length; i++) {
       const arg = this.args[i];
@@ -63,7 +91,7 @@ export class ArgumentParser {
       // Skip flags
       if (arg.startsWith("-")) {
         // If this flag requires a value, skip the next argument too
-        if (flagsWithValues.includes(arg)) {
+        if (FLAGS_WITH_VALUES.includes(arg)) {
           i++; // Skip the value
         }
         continue;
@@ -201,6 +229,8 @@ export class ArgumentParser {
    * @throws ValidationError if any argument is invalid
    */
   parse(): CliOptions {
+    this.refuseUnknownFlags();
+
     const options: CliOptions = {
       days: SAFETY_BUFFER_DAYS,
       scripts: { ...DEFAULT_SCRIPTS },

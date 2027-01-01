@@ -1,3 +1,22 @@
+## [Unreleased]
+
+### Security
+
+- `install` looks up the age of the versions `package-lock.json` already holds. npm installs those as they are, whatever `--before` says, so a version published yesterday went in unnoticed. Versions that are too new, or that the registry doesn't say anything about, are listed and need a Yes
+- `update` no longer offers a version older than the one in `package.json` or the lockfile, for example the vulnerable one before a security fix taken early
+- `update` leaves out a package whose age it can't find out because the registry didn't answer. It used to offer the newest version as a safe one. `--dry-run --json` names them in the new `notChecked`
+- `--days=30` works; it was ignored and the default of 7 days applied. Unknown options are refused, so a mistyped `--dry-run` doesn't start the real update, and `--days` takes whole numbers only
+
+### Fixed
+
+- `update` says that the registry didn't answer instead of "All dependencies are up to date!"
+- Declining the install in `update` ends there. It went on and said "UPDATE COMPLETE"
+- Cancelling after an install has run no longer says that nothing changed
+- `add`: "Move to dependencies" moves a dev dependency, and a plain update leaves it where it is
+- `add`: "Continue anyway" installs the version that is too new; npm refused it every time
+
+---
+
 ## [1.3.0] - 2027-01-01
 
 ### Security

@@ -6,6 +6,7 @@ import { PromptChoiceBuilder } from "./PromptChoiceBuilder";
 import { NCUConfirmation } from "./NCUConfirmation";
 import { NCURegistryService } from "./NCURegistryService";
 import { NCURunner } from "./NCURunner";
+import { requireRegistry } from "./registry";
 
 export interface NCUGroupingResult {
   grouped: GroupedUpdates;
@@ -29,6 +30,11 @@ export class NCUService {
     const spinner = this.confirmation.showQueryingUpdates();
     const updates = await this.runner.loadUpdates();
     spinner.stop();
+
+    // npm-check-updates answers the same when everything is up to date and when it reached nothing.
+    const [asked] = Object.entries(this.context.allDependencies).find(([, spec]) => VersionAnalyzer.isRegistrySpec(spec)) ?? [];
+    if (asked && Object.keys(updates).length === 0) await requireRegistry(asked);
+
     return this.leaveOutOtherSources(updates);
   }
 
@@ -53,8 +59,14 @@ export class NCUService {
     return this.registry.filterUpdatesByAge(updates);
   }
 
+  /** Packages with an update whose age could not be checked, so they were left out */
+  get notChecked(): readonly string[] {
+    return this.registry.notChecked;
+  }
+
   showNoSafeUpdates(days: number): void {
-    this.confirmation.showNoSafeUpdates(days);
+    if (this.notChecked.length) this.confirmation.showNotChecked(this.notChecked);
+    else this.confirmation.showNoSafeUpdates(days);
   }
 
   showSafeUpdates(count: number): void {

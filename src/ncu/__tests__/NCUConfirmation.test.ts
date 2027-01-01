@@ -76,7 +76,7 @@ describe("NCUConfirmation", () => {
       confirmation.showNoSafeUpdates(7);
 
       expect(logger.warning).toHaveBeenCalledWith(
-        "No updates available (all recent versions are less than 7 days old)"
+        "No updates available (nothing newer is at least 7 days old)"
       );
     });
   });

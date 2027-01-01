@@ -1,6 +1,7 @@
 import type { PackageSpec, ResolvedPackage } from "../add/types";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { PackageResolverService } from "../../ncu/PackageResolverService";
+import { ONE_HOUR_MS } from "../../constants/time";
 import { logger } from "../../logger";
 import chalk from "chalk";
 import { select } from "@inquirer/prompts";
@@ -82,6 +83,7 @@ export class ResolveVersionStep {
 
           if (action === "continue") {
             logger.success(`Using ${packageSpec.name}@${packageSpec.version}`);
+            logger.info("What it depends on can be as new as it is");
             return {
               success: true,
               package: {
@@ -89,6 +91,9 @@ export class ResolveVersionStep {
                 version: packageSpec.version,
                 wasSpecified: true,
                 ageInDays: result.ageInDays,
+                // Not today: the rest of the tree keeps as much of the buffer as it can. Packages of one release come
+                // out one by one, so an hour more.
+                before: new Date(result.publishedAt!.getTime() + ONE_HOUR_MS).toISOString(),
               },
             };
           }

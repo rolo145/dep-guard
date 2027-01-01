@@ -7,6 +7,7 @@
  */
 import { tryRunCommand } from "../../utils/command";
 import { ERROR_ON_BLOCK, requireWorkingScfw } from "../scfw/blocking";
+import { markInstallStarted } from "../../errors";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
 export interface BootstrapInstallResult {
@@ -17,7 +18,7 @@ export interface BootstrapInstallResult {
  * Runner for fresh install command execution.
  *
  * Executes `npm install` (or `scfw run npm install`) with no package arguments,
- * installing all dependencies from package.json and regenerating package-lock.json.
+ * installing all dependencies from package.json and bringing package-lock.json in line with it.
  */
 export class BootstrapInstallRunner {
   private readonly context: IExecutionContext;
@@ -34,6 +35,8 @@ export class BootstrapInstallRunner {
    * @returns Result object with success status
    */
   run(): BootstrapInstallResult {
+    markInstallStarted();
+
     if (this.useNpmFallback) {
       return this.runNpm();
     }

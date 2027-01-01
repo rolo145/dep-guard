@@ -50,9 +50,10 @@ export class ArgumentValidator {
   validateNumeric(flag: string, value: string): number {
     this.requireValue(flag, value, "a number");
 
-    const num = parseInt(value, 10);
+    // parseInt alone would take "30abc" for 30 and "1.5" for 1
+    const num = /^\d+$/.test(value) ? parseInt(value, 10) : NaN;
     if (isNaN(num)) {
-      throw new InvalidFormatError(flag, value, "a positive number");
+      throw new InvalidFormatError(flag, value, "a positive whole number");
     }
     if (num < 1) {
       throw new OutOfRangeError(flag, num, 1);

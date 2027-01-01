@@ -54,9 +54,8 @@ describe("ArgumentValidator", () => {
       expect(() => validator.validateNumeric("--days", "abc")).toThrow(InvalidFormatError);
     });
 
-    it("parses float string by truncating (parseInt behavior)", () => {
-      // parseInt("3.14") returns 3 - truncates decimal part
-      expect(validator.validateNumeric("--days", "3.14")).toBe(3);
+    it.each(["3.14", "30abc", "1e3", "0x10"])("refuses %s, which is not a whole number", (value) => {
+      expect(() => validator.validateNumeric("--days", value)).toThrow(InvalidFormatError);
     });
 
     it("throws OutOfRangeError for negative number", () => {
@@ -77,7 +76,7 @@ describe("ArgumentValidator", () => {
         expect(error).toBeInstanceOf(InvalidFormatError);
         expect((error as InvalidFormatError).flag).toBe("--days");
         expect((error as InvalidFormatError).value).toBe("abc");
-        expect((error as InvalidFormatError).expectedFormat).toBe("a positive number");
+        expect((error as InvalidFormatError).expectedFormat).toBe("a positive whole number");
       }
     });
   });

@@ -8,6 +8,8 @@ export interface ResolvedPackage {
   version: string;
   wasSpecified: boolean;
   ageInDays?: number;
+  /** Newest publish date npm may accept, when the user took a version too new for the safety buffer */
+  before?: string;
 }
 
 export interface ExistingPackageInfo {

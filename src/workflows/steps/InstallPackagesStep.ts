@@ -9,8 +9,9 @@ import type { IWorkflowStep, StepContext, StepResult } from "./IWorkflowStep";
 import type { WorkflowStepDef } from "../types";
 import type { SecurityValidationOutput } from "./SecurityValidationStep";
 import type { PackageSelection } from "../../ncu/types";
-import { continueWith } from "./IWorkflowStep";
+import { continueWith, exitWith } from "./IWorkflowStep";
 import { WORKFLOW_STEPS } from "../types";
+import { logger } from "../../logger";
 
 /** Output type for this step - passes through packages for stats */
 export type InstallPackagesOutput = PackageSelection[];
@@ -36,7 +37,13 @@ export class InstallPackagesStep
     const { services } = context;
 
     // Orchestrates SCFW package installation
-    await services.install.installPackages(packagesToInstall);
+    const isInstalled = await services.install.installPackages(packagesToInstall);
+
+    // Nothing to reinstall or check, and nothing was updated
+    if (!isInstalled) {
+      logger.info("Nothing was installed.");
+      return exitWith("install_declined");
+    }
 
     return continueWith(packagesToInstall);
   }

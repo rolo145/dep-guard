@@ -7,6 +7,7 @@ vi.mock("../../../logger", () => ({
     skip: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
+    warning: vi.fn(),
     spinner: vi.fn(() => ({
       succeed: vi.fn(),
       fail: vi.fn(),
@@ -81,7 +82,7 @@ describe("BootstrapInstallConfirmation", () => {
       confirmation.showHeader();
 
       expect(logger.info).toHaveBeenCalledWith("  • Install all dependencies from package.json");
-      expect(logger.info).toHaveBeenCalledWith("  • Regenerate package-lock.json");
+      expect(logger.info).toHaveBeenCalledWith("  • Bring package-lock.json in line with it");
     });
 
     it("shows safety buffer information", () => {
@@ -119,7 +120,7 @@ describe("BootstrapInstallConfirmation", () => {
       confirmation.showHeader();
 
       expect(logger.info).toHaveBeenCalledWith("  • Install all dependencies from package.json");
-      expect(logger.info).toHaveBeenCalledWith("  • Regenerate package-lock.json");
+      expect(logger.info).toHaveBeenCalledWith("  • Bring package-lock.json in line with it");
     });
 
     it("shows safety buffer information", () => {
@@ -264,6 +265,31 @@ describe("BootstrapInstallConfirmation", () => {
       confirmation.showFailure(mockSpinner as any);
 
       expect(logger.error).toHaveBeenCalledWith("Install process aborted");
+    });
+  });
+
+  describe("the age of locked versions", () => {
+    const ages = { checked: 3, tooNew: [], unknown: [], elsewhere: [] };
+    const confirmation = new BootstrapInstallConfirmation({ ...({} as IExecutionContext), days: 7 }, false);
+
+    it("is fine when nothing is new, whatever comes from elsewhere", () => {
+      expect(confirmation.showAges({ ...ages, elsewhere: ["my-fork"] })).toBeTruthy();
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("my-fork"));
+    });
+
+    it.each([
+      ["too new", { tooNew: [{ spec: "vue@3.5.0", publishedAt: "2027-01-01T10:00:00Z" }] }],
+      ["unknown", { unknown: ["vue@3.5.0"] }],
+    ])("is not fine with a version %s", (_what, found) => {
+      expect(confirmation.showAges({ ...ages, ...found })).toBeFalsy();
+    });
+
+    it("turns the default answer to No", async () => {
+      vi.mocked(confirm).mockResolvedValue(false);
+
+      await confirmation.confirmRun(false);
+
+      expect(confirm).toHaveBeenCalledWith({ message: "Install them anyway?", default: false });
     });
   });
 });

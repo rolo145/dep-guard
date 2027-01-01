@@ -38,7 +38,7 @@ export class AddInstallPackageStep {
     logger.newLine();
     const installSpinner = logger.spinner(`Installing ${packageSpec}...`);
 
-    const installResult = this.installPackage(packageSpec, confirmed.saveDev);
+    const installResult = this.installPackage(packageSpec, confirmed);
 
     if (!installResult.success) {
       installSpinner.fail(`Failed to install ${packageSpec}`);
@@ -78,13 +78,13 @@ export class AddInstallPackageStep {
     };
   }
 
-  private installPackage(packageSpec: string, saveDev: boolean): { success: boolean } {
+  private installPackage(packageSpec: string, { saveDev, before }: ConfirmedPackage): { success: boolean } {
     if (this.npmRunner) {
-      return this.npmRunner.installSingle(packageSpec, saveDev);
+      return this.npmRunner.installSingle(packageSpec, saveDev, before);
     }
 
     if (this.scfwRunner) {
-      return this.scfwRunner.installSingle(packageSpec, saveDev);
+      return this.scfwRunner.installSingle(packageSpec, saveDev, before);
     }
 
     return { success: false };

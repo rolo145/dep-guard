@@ -148,6 +148,7 @@ describe("ResolveVersionStep", () => {
         version: "3.3.0",
         tooNew: true,
         ageInDays: 3,
+        publishedAt: new Date("2024-01-10T08:00:00Z"),
       });
 
       vi.mocked(select).mockResolvedValue("continue");
@@ -156,6 +157,8 @@ describe("ResolveVersionStep", () => {
 
       expect(result.success).toBeTruthy();
       expect(result.package?.version).toBe("3.3.0");
+      // npm would refuse the version with the date of the safety buffer
+      expect(result.package?.before).toBe("2024-01-10T09:00:00.000Z");
       expect(result.package?.wasSpecified).toBeTruthy();
     });
 

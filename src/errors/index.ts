@@ -132,6 +132,25 @@ export function isUserCancellation(error: unknown): error is UserCancellationErr
   return error instanceof UserCancellationError;
 }
 
+/** Whether npm has been started: from then on dependencies may have changed, even when it is stopped halfway */
+let hasInstallStarted = false;
+
+/**
+ * Remembers that an install is starting. Called right before every command that changes dependencies.
+ */
+export function markInstallStarted(): void {
+  hasInstallStarted = true;
+}
+
+/**
+ * Says what a cancelled run has left behind
+ */
+export function describeCancelled(): string {
+  return hasInstallStarted ?
+    "An install had already run: package.json, package-lock.json and node_modules may have changed." :
+    "No changes were made to your dependencies.";
+}
+
 /**
  * Logs user cancellation message.
  * Call this when handling a UserCancellationError.
@@ -139,7 +158,7 @@ export function isUserCancellation(error: unknown): error is UserCancellationErr
 export function logCancellation(): void {
   console.log("\n");
   logger.info("Operation cancelled by user");
-  logger.info("No changes were made to your dependencies.");
+  logger.info(describeCancelled());
 }
 
 /**

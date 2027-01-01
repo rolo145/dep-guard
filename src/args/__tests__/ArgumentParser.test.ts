@@ -518,4 +518,31 @@ describe("ArgumentParser", () => {
       expect(options.json).toBe(true);
     });
   });
+
+  describe("values after an equals sign", () => {
+    it("reads them like values after a space", () => {
+      const options = new ArgumentParser(["--days=30", "--lint=lint:ci"], "update").parse();
+
+      expect(options.days).toBe(30);
+      expect(options.scripts.lint).toBe("lint:ci");
+    });
+
+    it("doesn't take the value for a package", () => {
+      expect(new ArgumentParser(["vue@3.2.0", "--days=30"], "add").parsePackageArgs()).toStrictEqual(["vue@3.2.0"]);
+    });
+
+    it("refuses an empty one", () => {
+      expect(() => new ArgumentParser(["--days="], "install").parse()).toThrow("--days requires a number");
+    });
+  });
+
+  describe("unknown options", () => {
+    it.each(["--dryrun", "--dry-run=true", "--day=3", "-d30", "-x"])("refuses %s", (flag) => {
+      expect(() => new ArgumentParser([flag], "update").parse()).toThrow(`Unknown option: ${flag}`);
+    });
+
+    it("leaves a wrong value to the flag it belongs to", () => {
+      expect(() => new ArgumentParser(["--days", "-5"], "install").parse()).toThrow("--days requires a number");
+    });
+  });
 });

@@ -12,6 +12,7 @@
 export const FILES = {
   PACKAGE_JSON: "package.json",
   PACKAGE_LOCK_JSON: "package-lock.json",
+  NPM_SHRINKWRAP_JSON: "npm-shrinkwrap.json",
   NODE_MODULES: "node_modules",
   ALLOWLIST: "dep-guard-allowlist.json",
 } as const;

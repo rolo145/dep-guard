@@ -16,6 +16,9 @@ vi.mock("../../logger", () => ({
   },
 }));
 
+const { locked } = vi.hoisted(() => ({ locked: { packages: {} as Record<string, { version: string }> } }));
+vi.mock("../../context/lockfile", () => ({ readLockedPackages: () => locked.packages }));
+
 import { NCURegistryService } from "../NCURegistryService";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
@@ -26,6 +29,7 @@ describe("NCURegistryService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    locked.packages = {};
 
     // Mock context
     const cutoffDate = new Date();
@@ -124,36 +128,65 @@ describe("NCURegistryService", () => {
       expect(result).toStrictEqual({ lodash: "4.18.0" });
     });
 
-    it("uses suggested version when fetch fails", async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 500,
+    describe("when the age can't be found out", () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
       });
 
-      const result = await service.filterUpdatesByAge({ lodash: "5.0.0" });
-
-      expect(result).toStrictEqual({ lodash: "5.0.0" });
-    });
-
-    it("logs a warning (not progress) when registry fails and safety buffer is skipped", async () => {
-      const { logger } = await import("../../logger");
-      mockFetch.mockResolvedValue({ ok: false, status: 500 });
-
-      await service.filterUpdatesByAge({ lodash: "5.0.0" });
-
-      expect(vi.mocked(logger.warning)).toHaveBeenCalledWith(expect.stringContaining("lodash"));
-      expect(vi.mocked(logger.progress)).not.toHaveBeenCalled();
-    });
-
-    it("uses suggested version when response is malformed", async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({}),
+      afterEach(() => {
+        vi.useRealTimers();
       });
 
-      const result = await service.filterUpdatesByAge({ lodash: "5.0.0" });
+      it.each([
+        ["an error of the registry", () => mockFetch.mockResolvedValue({ ok: false, status: 500 })],
+        ["a dropped connection", () => mockFetch.mockRejectedValue(new TypeError("fetch failed"))],
+        ["a timeout", () => mockFetch.mockRejectedValue(new DOMException("aborted", "AbortError"))],
+        ["an answer without versions", () => mockFetch.mockResolvedValue({ ok: true, json: async () => ({}) })],
+      ])("leaves the package out after %s and says so", async (_what, prepare) => {
+        prepare();
 
-      expect(result).toStrictEqual({ lodash: "5.0.0" });
+        const filtering = service.filterUpdatesByAge({ lodash: "5.0.0" });
+        await vi.runAllTimersAsync();
+
+        expect(await filtering).toStrictEqual({});
+        expect(service.notChecked).toStrictEqual(["lodash"]);
+        expect(mockSpinner.stopAndPersist).toHaveBeenCalledWith({ symbol: "⚠", text: expect.stringContaining("lodash (left out") });
+      });
+    });
+
+    it("still offers a package of a private registry, with a warning", async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 404 });
+
+      expect(await service.filterUpdatesByAge({ lodash: "^5.0.0" })).toStrictEqual({ lodash: "^5.0.0" });
+      expect(service.notChecked).toStrictEqual([]);
+      expect(mockSpinner.stopAndPersist).toHaveBeenCalledWith({ symbol: "⚠", text: expect.stringContaining("age was not checked") });
+    });
+
+    describe("when the project is ahead of the buffer", () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const old = new Date(Date.now() - 30 * DAY).toISOString();
+      const fresh = new Date(Date.now() - DAY).toISOString();
+
+      it.each([
+        ["package.json", "7.1.2", undefined],
+        ["the lockfile", "^7.0.0", "7.1.2"],
+        ["a prerelease", "8.0.0-rc.1", undefined],
+      ])("doesn't offer the older version, by %s", async (_where, spec, installed) => {
+        mockContext.allDependencies.lodash = spec;
+        locked.packages = installed ? { "node_modules/lodash": { version: installed } } : {};
+        mockFetch.mockResolvedValue({ ok: true, json: async () => ({ versions: { "7.0.6": {}, "7.1.3": {} }, time: { "7.0.6": old, "7.1.3": fresh } }) });
+
+        expect(await service.filterUpdatesByAge({ lodash: "7.1.3" })).toStrictEqual({});
+        expect(mockSpinner.stopAndPersist).toHaveBeenCalledWith({ symbol: "⊘", text: expect.stringContaining("you have a newer one") });
+      });
+
+      it("still pins what is installed already", async () => {
+        mockContext.allDependencies.lodash = "^7.0.0";
+        locked.packages = { "node_modules/lodash": { version: "7.0.6" } };
+        mockFetch.mockResolvedValue({ ok: true, json: async () => ({ versions: { "7.0.6": {} }, time: { "7.0.6": old } }) });
+
+        expect(await service.filterUpdatesByAge({ lodash: "^7.0.6" })).toStrictEqual({ lodash: "7.0.6" });
+      });
     });
 
     it("skips package when safe version matches current", async () => {

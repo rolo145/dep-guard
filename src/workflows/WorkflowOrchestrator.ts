@@ -185,7 +185,7 @@ export class WorkflowOrchestrator {
   private writeDryRunJson(grouped: GroupedUpdates): void {
     const updates = (["patch", "minor", "major"] as const).flatMap((type) =>
       grouped[type].map((p) => ({ package: p.name, current: p.currentVersion, latest: p.newVersion, type })));
-    writeJson({ updates, safetyBufferDays: this.options.days, filteredCount: updates.length });
+    writeJson({ updates, safetyBufferDays: this.options.days, filteredCount: updates.length, notChecked: this.services.ncu.notChecked });
   }
 
   private displayDryRunUpdates(grouped: GroupedUpdates): void {

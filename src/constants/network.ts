@@ -13,6 +13,11 @@
 export const MAX_CONCURRENT_REQUESTS = 5;
 
 /**
+ * How many packages of the lockfile are looked up at once. There are hundreds of them, and most answers are small.
+ */
+export const MAX_CONCURRENT_LOOKUPS = 20;
+
+/**
  * Timeout for NPM registry API requests (milliseconds)
  */
 export const REGISTRY_TIMEOUT_MS = 10000;

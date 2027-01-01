@@ -27,6 +27,7 @@ export type WorkflowExitReason =
   | "all_updates_filtered"
   | "no_packages_selected"
   | "no_packages_confirmed"
+  | "install_declined"
   | "completed";
 
 /** Statistics from workflow execution */

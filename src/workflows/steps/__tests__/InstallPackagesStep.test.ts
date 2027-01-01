@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { InstallPackagesStep } from "../InstallPackagesStep";
 import type { StepContext } from "../IWorkflowStep";
+vi.mock("../../../logger", () => ({ logger: { info: vi.fn() } }));
 import { WORKFLOW_STEPS } from "../../types";
 
 describe("InstallPackagesStep", () => {
@@ -58,16 +59,16 @@ describe("InstallPackagesStep", () => {
   describe("execute()", () => {
     it("installs packages via install service", async () => {
       const packages = [{ name: "lodash", version: "5.0.0" }];
-      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(true);
 
       await step.execute(packages, mockContext);
 
       expect(mockContext.services.install.installPackages).toHaveBeenCalledWith(packages);
     });
 
-    it("always continues", async () => {
+    it("continues after an install", async () => {
       const packages = [{ name: "lodash", version: "5.0.0" }];
-      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(true);
 
       const result = await step.execute(packages, mockContext);
 
@@ -76,7 +77,7 @@ describe("InstallPackagesStep", () => {
 
     it("returns packages as data for next step", async () => {
       const packages = [{ name: "lodash", version: "5.0.0" }, { name: "express", version: "4.19.0" }];
-      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(true);
 
       const result = await step.execute(packages, mockContext);
 
@@ -89,11 +90,19 @@ describe("InstallPackagesStep", () => {
         { name: "express", version: "4.19.0" },
         { name: "axios", version: "1.6.0" },
       ];
-      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      (mockContext.services.install.installPackages as ReturnType<typeof vi.fn>).mockResolvedValue(true);
 
       await step.execute(packages, mockContext);
 
       expect(mockContext.services.install.installPackages).toHaveBeenCalledWith(packages);
     });
+  });
+
+  it("stops when the user declines, so nothing is reported as updated", async () => {
+    vi.mocked(mockContext.services.install.installPackages).mockResolvedValue(false);
+
+    const result = await step.execute([{ name: "lodash", version: "5.0.0" }], mockContext);
+
+    expect(result).toStrictEqual({ continue: false, exitReason: "install_declined" });
   });
 });

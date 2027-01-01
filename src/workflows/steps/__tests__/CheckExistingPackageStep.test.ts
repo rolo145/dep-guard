@@ -199,7 +199,7 @@ describe("CheckExistingPackageStep", () => {
         ageInDays: 14,
       };
 
-      vi.mocked(select).mockResolvedValue("update");
+      vi.mocked(select).mockResolvedValue("move");
 
       const result = await step.execute(resolved, false);
 
@@ -222,7 +222,7 @@ describe("CheckExistingPackageStep", () => {
         ageInDays: 14,
       };
 
-      vi.mocked(select).mockResolvedValue("update");
+      vi.mocked(select).mockResolvedValue("move");
 
       const result = await step.execute(resolved, true);
 
@@ -234,5 +234,16 @@ describe("CheckExistingPackageStep", () => {
         location: "dependencies",
       });
     });
+  });
+
+  it("leaves a dev dependency where it is when it is only updated", async () => {
+    Object.assign(mockContext.devDependencies, { vitest: "1.0.0" });
+    vi.mocked(select).mockResolvedValue("update");
+
+    const result = await step.execute({ name: "vitest", version: "2.0.0", wasSpecified: false }, false);
+
+    expect(result.package?.saveDev).toBeTruthy();
+    const { choices } = vi.mocked(select).mock.lastCall![0] as unknown as { choices: { value: string }[] };
+    expect(choices.map(({ value }) => value)).toStrictEqual(["update", "move", "keep", "cancel"]);
   });
 });
