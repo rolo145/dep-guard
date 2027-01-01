@@ -7,6 +7,7 @@
  * @module errors
  */
 import { logger } from "../logger";
+import { isStdoutReserved, writeJson } from "../utils/stdout";
 
 /** Standard exit code for user cancellation (SIGINT) */
 export const EXIT_CODE_CANCELLED = 130;
@@ -23,6 +24,7 @@ export const EXIT_CODE_ERROR = 1;
  * @param exitCode - The exit code to use (default: EXIT_CODE_ERROR)
  */
 export function exitWithError(message: string, exitCode: number = EXIT_CODE_ERROR): never {
+  if (isStdoutReserved()) writeJson({ error: message.trim() });
   process.stderr.write(`${message}\n`);
   process.exit(exitCode);
 }

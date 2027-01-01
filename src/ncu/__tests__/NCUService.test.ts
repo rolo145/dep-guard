@@ -12,6 +12,7 @@ const mockRunnerInstance = {
 const mockConfirmationInstance = {
   showQueryingUpdates: vi.fn(() => mockSpinner),
   showNoUpdates: vi.fn(),
+  showLeftOut: vi.fn(),
   showPotentialUpdates: vi.fn(),
   showNoSafeUpdates: vi.fn(),
   showSafeUpdates: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("../NCUConfirmation", () => ({
   NCUConfirmation: class {
     showQueryingUpdates = mockConfirmationInstance.showQueryingUpdates;
     showNoUpdates = mockConfirmationInstance.showNoUpdates;
+    showLeftOut = mockConfirmationInstance.showLeftOut;
     showPotentialUpdates = mockConfirmationInstance.showPotentialUpdates;
     showNoSafeUpdates = mockConfirmationInstance.showNoSafeUpdates;
     showSafeUpdates = mockConfirmationInstance.showSafeUpdates;
@@ -99,6 +101,29 @@ describe("NCUService", () => {
       const result = await service.loadUpdates();
 
       expect(result).toStrictEqual(updates);
+    });
+  });
+
+  describe("loadUpdates() with dependencies from elsewhere", () => {
+    it.each([
+      ["an npm alias", "npm:my-lib@1.0.0"],
+      ["a GitHub tag", "github:me/foo#v1.0.0"],
+      ["a short GitHub name", "me/foo#v1.0.0"],
+      ["a git address", "git+ssh://git@example.com/me/foo.git#v1.0.0"],
+      ["a folder", "file:../foo"],
+    ])("leaves out %s and says so, because the registry's foo is someone else's", async (_what, spec) => {
+      mockContext.allDependencies.foo = spec;
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ foo: "2.0.0", lodash: "5.0.0" });
+
+      expect(await service.loadUpdates()).toStrictEqual({ lodash: "5.0.0" });
+      expect(mockConfirmationInstance.showLeftOut).toHaveBeenCalledWith("foo", spec);
+    });
+
+    it("leaves out what is not a dependency, such as packageManager, and says so", async () => {
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ npm: "12.0.0", lodash: "5.0.0" });
+
+      expect(await service.loadUpdates()).toStrictEqual({ lodash: "5.0.0" });
+      expect(mockConfirmationInstance.showLeftOut).toHaveBeenCalledWith("npm", undefined);
     });
   });
 

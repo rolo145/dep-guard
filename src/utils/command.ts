@@ -7,6 +7,7 @@
  */
 import { type SpawnSyncOptions } from "child_process";
 import spawn from "cross-spawn";
+import { childStdio } from "./stdout";
 
 /**
  * Standard spawn options for child processes.
@@ -15,21 +16,19 @@ import spawn from "cross-spawn";
  * launchers (e.g. `npm.cmd` on Windows) without a shell. This keeps argument
  * passing literal and injection-safe across platforms — do not add `shell: true`.
  */
-const SPAWN_OPTIONS: SpawnSyncOptions = {
-  stdio: "inherit",
-} as const;
+const spawnOptions = (): SpawnSyncOptions => ({ stdio: childStdio() });
 
 /**
  * Runs a command synchronously and returns success/failure (doesn't exit on failure)
  * @param cmd - command to execute
  * @param args - command arguments
- * @param options - spawn options (defaults to SPAWN_OPTIONS)
+ * @param options - spawn options (defaults to showing the command's output)
  * @returns true if command succeeded (exit code 0), false otherwise
  */
 export function tryRunCommand(
   cmd: string,
   args: string[],
-  options: SpawnSyncOptions = SPAWN_OPTIONS,
+  options: SpawnSyncOptions = spawnOptions(),
 ): boolean {
   const result = spawn.sync(cmd, args, options);
   if (result.error) {

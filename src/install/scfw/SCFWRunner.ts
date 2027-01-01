@@ -14,6 +14,7 @@
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { runWithOutput } from "../../utils/command";
+import { ERROR_ON_BLOCK, requireWorkingScfw, saysNotInstalled } from "./blocking";
 import { ArgumentValidator } from "../../args/ArgumentValidator";
 
 export interface SCFWInstallResult {
@@ -49,6 +50,7 @@ export class SCFWRunner {
   private buildInstallArgs(packageSpecs: string[], saveDev: boolean = false): string[] {
     const args = [
       "run",
+      ERROR_ON_BLOCK,
       "npm",
       "install",
       ...packageSpecs,
@@ -71,19 +73,22 @@ export class SCFWRunner {
    * @param packageSpecs - Array of package specs (e.g., ["chalk@5.0.0"])
    * @param saveDev - Whether to add as dev dependency (optional)
    * @returns Result object with success status
+   * @throws PrerequisiteError when scfw would not install anything
    */
   install(packageSpecs: string[], saveDev: boolean = false): SCFWInstallResult {
     // Defense in depth: specs become command-line arguments (through cmd.exe on Windows),
     // so refuse anything that isn't a plain npm package name with an exact version
     packageSpecs.forEach((spec) => ArgumentValidator.validatePackageName(spec));
 
+    requireWorkingScfw();
+
     const args = this.buildInstallArgs(packageSpecs, saveDev);
     const { success, output } = runWithOutput("scfw", args);
 
-    // scfw exits 0 even when it blocks an install — check output for the block indicator
-    const blocked = output.includes("installation request was aborted");
+    // Not only the exit code: some ways of not installing still end with 0
+    const blocked = saysNotInstalled(output);
 
-    if (output) process.stdout.write(output + "\n");
+    if (output) console.log(output);
 
     return {
       packageSpecs,

@@ -29,7 +29,16 @@ export class NCUService {
     const spinner = this.confirmation.showQueryingUpdates();
     const updates = await this.runner.loadUpdates();
     spinner.stop();
-    return updates;
+    return this.leaveOutOtherSources(updates);
+  }
+
+  /** Only what the registry has under the dependency's own name can be looked up and installed by that name. */
+  private leaveOutOtherSources(updates: Record<string, string>): Record<string, string> {
+    const { allDependencies } = this.context;
+    const isOwn = (name: string) => name in allDependencies && VersionAnalyzer.isRegistrySpec(allDependencies[name]);
+
+    Object.keys(updates).filter((name) => !isOwn(name)).forEach((name) => this.confirmation.showLeftOut(name, allDependencies[name]));
+    return Object.fromEntries(Object.entries(updates).filter(([name]) => isOwn(name)));
   }
 
   showNoUpdates(): void {

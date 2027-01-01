@@ -307,6 +307,24 @@ describe("WorkflowOrchestrator", () => {
       expect(output.updates).toHaveLength(3);
     });
 
+    it.each([
+      ["there are no updates", {}],
+      ["every update is too new", { vite: "4.4.2" }],
+    ])("answers with an empty list when %s", async (_when, updates) => {
+      mockNCUService.loadUpdates.mockResolvedValue(updates);
+      mockNCUService.filterByAge.mockResolvedValue({});
+
+      const result = await new WorkflowOrchestrator({
+        days: 7,
+        scripts: { lint: "lint", typecheck: "typecheck", test: "test", build: "build" },
+        dryRun: true,
+        json: true,
+      }).execute();
+
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(stdoutSpy.mock.calls[0][0] as string)).toStrictEqual({ updates: [], safetyBufferDays: 7, filteredCount: 0 });
+    });
+
     it("includes correct type labels for each update in JSON output", async () => {
       const grouped = {
         major: [{ name: "axios", currentVersion: "0.27.2", newVersion: "1.4.0" }],

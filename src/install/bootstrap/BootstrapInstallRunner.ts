@@ -6,6 +6,7 @@
  * @module install/bootstrap/BootstrapInstallRunner
  */
 import { tryRunCommand } from "../../utils/command";
+import { ERROR_ON_BLOCK, requireWorkingScfw } from "../scfw/blocking";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 
 export interface BootstrapInstallResult {
@@ -42,13 +43,16 @@ export class BootstrapInstallRunner {
   /**
    * Runs fresh install via scfw with security flags
    *
-   * Command: scfw run npm install --ignore-scripts --before <date>
+   * Command: scfw run --error-on-block npm install --ignore-scripts --before <date>
    *
    * @returns Result object with success status
    */
   private runScfw(): BootstrapInstallResult {
+    requireWorkingScfw();
+
     const success = tryRunCommand("scfw", [
       "run",
+      ERROR_ON_BLOCK,
       "npm",
       "install",
       "--ignore-scripts",

@@ -7,6 +7,7 @@ import { QualityWorkflowOrchestrator } from "./workflows/QualityWorkflowOrchestr
 import { ScriptValidator } from "./quality/ScriptValidator";
 import { ArgumentParser, CLIHelper, PrerequisiteValidator, SubcommandParser } from "./args";
 import { ArgumentValidator } from "./args/ArgumentValidator";
+import { reserveStdoutForJson } from "./utils/stdout";
 import { EXIT_CODE_CANCELLED, exitWithError, handleFatalError } from "./errors";
 
 function setupGracefulShutdown(): void {
@@ -24,6 +25,7 @@ function setupGracefulShutdown(): void {
   setupGracefulShutdown();
 
   const rawArgs = process.argv.slice(2);
+  if (rawArgs.includes("--json")) reserveStdoutForJson();
 
   // Check for help/version flags first (before subcommand parsing)
   // This allows --help and --version to work without specifying a subcommand

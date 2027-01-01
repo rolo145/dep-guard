@@ -11,6 +11,7 @@ import { QualityService } from "../quality";
 import { VersionAnalyzer } from "../ncu/VersionAnalyzer";
 import { VersionFormatter } from "../ncu/VersionFormatter";
 import { logger } from "../logger";
+import { writeJson } from "../utils/stdout";
 import { isUserCancellation, logCancellation } from "../errors";
 import chalk from "chalk";
 import { ResultFactory } from "./ResultFactory";
@@ -143,6 +144,7 @@ export class WorkflowOrchestrator {
   }
 
   private createEarlyExitResult(reason: WorkflowResult["reason"]): WorkflowResult {
+    if (this.options.dryRun && this.options.json) this.writeDryRunJson({ patch: [], minor: [], major: [] });
     this.stats.durationMs = Date.now() - this.startTime;
     return ResultFactory.earlyExit(reason, this.stats);
   }
@@ -172,22 +174,18 @@ export class WorkflowOrchestrator {
     const { grouped } = organizedData;
 
     if (this.options.json) {
-      const updates = [
-        ...grouped.patch.map((p) => ({ package: p.name, current: p.currentVersion, latest: p.newVersion, type: "patch" as const })),
-        ...grouped.minor.map((p) => ({ package: p.name, current: p.currentVersion, latest: p.newVersion, type: "minor" as const })),
-        ...grouped.major.map((p) => ({ package: p.name, current: p.currentVersion, latest: p.newVersion, type: "major" as const })),
-      ];
-      const output = {
-        updates,
-        safetyBufferDays: this.options.days,
-        filteredCount: updates.length,
-      };
-      process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+      this.writeDryRunJson(grouped);
     } else {
       this.displayDryRunUpdates(grouped);
     }
 
     return ResultFactory.success("completed", this.stats);
+  }
+
+  private writeDryRunJson(grouped: GroupedUpdates): void {
+    const updates = (["patch", "minor", "major"] as const).flatMap((type) =>
+      grouped[type].map((p) => ({ package: p.name, current: p.currentVersion, latest: p.newVersion, type })));
+    writeJson({ updates, safetyBufferDays: this.options.days, filteredCount: updates.length });
   }
 
   private displayDryRunUpdates(grouped: GroupedUpdates): void {
