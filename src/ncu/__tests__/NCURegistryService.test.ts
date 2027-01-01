@@ -17,7 +17,7 @@ vi.mock("../../logger", () => ({
 }));
 
 const { locked } = vi.hoisted(() => ({ locked: { packages: {} as Record<string, { version: string }> } }));
-vi.mock("../../context/lockfile", () => ({ readLockedPackages: () => locked.packages }));
+vi.mock("../../context/lockfile", async (original) => ({ ...await original<object>(), readLockfile: () => ({ packages: locked.packages, here: "" }) }));
 
 import { NCURegistryService } from "../NCURegistryService";
 import type { IExecutionContext } from "../../context/IExecutionContext";
@@ -157,8 +157,9 @@ describe("NCURegistryService", () => {
     it("still offers a package of a private registry, with a warning", async () => {
       mockFetch.mockResolvedValue({ ok: false, status: 404 });
 
-      expect(await service.filterUpdatesByAge({ lodash: "^5.0.0" })).toStrictEqual({ lodash: "^5.0.0" });
-      expect(service.notChecked).toStrictEqual([]);
+      // Exact, or it couldn't be installed
+      expect(await service.filterUpdatesByAge({ lodash: "^5.0.0", express: "5.x" })).toStrictEqual({ lodash: "5.0.0" });
+      expect(service.notChecked).toStrictEqual(["express"]);
       expect(mockSpinner.stopAndPersist).toHaveBeenCalledWith({ symbol: "⚠", text: expect.stringContaining("age was not checked") });
     });
 

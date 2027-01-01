@@ -3,7 +3,7 @@ import type { LockedEntry } from "../../../context/lockfile";
 import type { IExecutionContext } from "../../../context/IExecutionContext";
 
 const { state } = vi.hoisted(() => ({ state: { packages: null as Record<string, LockedEntry> | null } }));
-vi.mock("../../../context/lockfile", () => ({ readLockedPackages: () => state.packages }));
+vi.mock("../../../context/lockfile", () => ({ readLockfile: () => state.packages && { packages: state.packages, here: "" } }));
 
 import { LockfileAgeService } from "../LockfileAgeService";
 
@@ -45,7 +45,7 @@ describe("LockfileAgeService", () => {
       checked: 3,
       tooNew: [{ spec: "@scope/core@1.0.0", publishedAt: NEW }, { spec: "vue@3.5.1", publishedAt: NEW }],
       unknown: [],
-      elsewhere: [],
+      elsewhere: {},
     });
   });
 
@@ -71,17 +71,91 @@ describe("LockfileAgeService", () => {
     expect(await service.check()).toMatchObject({ tooNew: [], unknown: ["silent@1.0.0", "vue@3.4.9"] });
   });
 
-  it("names what comes from elsewhere, and leaves out folders and bundled packages", async () => {
+  it("leaves out folders of the project and what comes inside another package", async () => {
     state.packages = {
       "packages/app": { version: "1.0.0" },
       "node_modules/app": { resolved: "packages/app", link: true },
-      "node_modules/a/node_modules/bundled": { version: "1.0.0", inBundle: true },
-      "node_modules/fork": { version: "1.0.0", resolved: "git+ssh://git@github.com/me/fork.git#abc" },
-      "node_modules/mine": { version: "1.0.0", resolved: "https://npm.example.com/mine/-/mine-1.0.0.tgz" },
+      "node_modules/a": { ...from("a", "1.0.0"), bundleDependencies: ["bundled"] },
+      "node_modules/a/node_modules/bundled": { version: "1.0.0" },
+      "node_modules/a/node_modules/bundled/node_modules/deep": { version: "1.0.0" },
     };
+    registry.set("a", { "1.0.0": OLD });
 
-    expect(await service.check()).toStrictEqual({ checked: 0, tooNew: [], unknown: [], elsewhere: ["fork", "mine"] });
-    expect(ask).not.toHaveBeenCalled();
+    expect(await service.check()).toStrictEqual({ checked: 1, tooNew: [], unknown: [], elsewhere: {} });
+  });
+
+  it("doesn't believe that something is bundled when npm downloads it", async () => {
+    registry.set("vue", { "3.5.0": NEW });
+    const root = { bundleDependencies: ["vue"] };
+    const marked = { ...from("vue", "3.5.0"), inBundle: true };
+    const each: Record<string, LockedEntry & { inBundle?: boolean }>[] = [
+      { "": root, "node_modules/vue": marked },
+      { "packages/app": root, "packages/app/node_modules/vue": { version: "3.5.0" } },
+      { "node_modules/a": { link: true }, "node_modules/a/node_modules/vue": { version: "3.5.0", inBundle: true } },
+    ];
+
+    for (const packages of each) {
+      state.packages = packages;
+      expect(await service.check()).toMatchObject({ tooNew: [{ spec: "vue@3.5.0" }] });
+    }
+  });
+
+  it.each([
+    ["git+ssh://git@github.com/me/fork.git#abc", "github.com"],
+    ["https://npm.example.com/vue/-/vue-3.5.0.tgz", "npm.example.com"],
+    ["file:../vue-3.5.0.tgz", "file:../vue-3.5.0.tgz"],
+    ["https://registry.npmjs.org.example.com/vue/-/vue-3.5.0.tgz", "registry.npmjs.org.example.com"],
+    ["http://registry.npmjs.org/vue/-/vue-3.5.0.tgz", "registry.npmjs.org"],
+    ["https://me@registry.npmjs.org/vue/-/vue-3.5.0.tgz", "registry.npmjs.org"],
+    ["https://registry.npmjs.org/vue/-/vue-3.5.0.tgz?x=.tgz", "registry.npmjs.org"],
+    ["https://registry.npmjs.org/vue/-/vue-3.5.0.tgz/../../../evil/-/evil-1.0.0.tgz", "registry.npmjs.org"],
+    ["https://registry.npmjs.org/vue/-/evil-3.5.0.tgz", "registry.npmjs.org"],
+  ])("takes %s for something else than vue from the registry", async (resolved, source) => {
+    registry.set("vue", { "3.5.0": OLD });
+    state.packages = { "node_modules/vue": { version: "3.5.0", resolved } };
+    const { elsewhere, unknown } = (await service.check())!;
+
+    // Either it isn't an address of the registry, or what is really there is asked for
+    expect(elsewhere[source] ?? unknown).toStrictEqual([elsewhere[source] ? "vue" : "evil@1.0.0"]);
+  });
+
+  it("reads an encoded address of a scoped package", async () => {
+    registry.set("@vue/core", { "3.5.0-rc.1": NEW });
+    state.packages = { "node_modules/@vue/core": { resolved: "https://registry.npmjs.org/@vue%2fcore/-/core-3.5.0-rc.1.tgz" } };
+
+    expect(await service.check()).toMatchObject({ tooNew: [{ spec: "@vue/core@3.5.0-rc.1" }] });
+  });
+
+  describe("when the registry has trouble", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("asks once more", async () => {
+      registry.set("vue", { "3.5.0": OLD });
+      state.packages = { "node_modules/vue": from("vue", "3.5.0") };
+      ask.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+      const checking = service.check();
+      await vi.runAllTimersAsync();
+
+      expect(await checking).toMatchObject({ checked: 1, unknown: [] });
+    });
+
+    it("gives up after a few packages instead of waiting for hundreds", async () => {
+      state.packages = Object.fromEntries(Array.from({ length: 300 }, (_item, index) => [`node_modules/p${index}`, from(`p${index}`, "1.0.0")]));
+      const fresh = new LockfileAgeService({ cutoff: new Date("2026-12-25T00:00:00Z") } as IExecutionContext);
+
+      const checking = fresh.check();
+      await vi.runAllTimersAsync();
+
+      expect((await checking)!.unknown).toHaveLength(300);
+      expect(ask.mock.calls.length).toBeLessThan(100);
+    });
   });
 
   it("works with a lockfile without addresses, also for an alias", async () => {

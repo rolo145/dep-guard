@@ -11,6 +11,12 @@ import { withCancellationHandling } from "../../errors";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import type { LockfileAges } from "./LockfileAgeService";
 
+/** A long list would push the question off the screen */
+const MAX_SHOWN = 10;
+
+const shorten = (names: readonly string[]): string =>
+  names.length > MAX_SHOWN ? `${names.slice(0, MAX_SHOWN).join(", ")} and ${names.length - MAX_SHOWN} more` : names.join(", ");
+
 /**
  * Handles user confirmation workflow for fresh install from package.json.
  *
@@ -57,19 +63,20 @@ export class BootstrapInstallConfirmation {
   showAges({ checked, tooNew, unknown, elsewhere }: LockfileAges): boolean {
     const { days } = this.context;
 
-    if (elsewhere.length) {
-      logger.info(`Not from the public registry, so their age was not checked: ${elsewhere.join(", ")}`);
-    }
+    // Could be a fork of yours, and could be what someone slipped into the lockfile
+    Object.entries(elsewhere).forEach(([source, names]) => {
+      logger.warning(`Not from the public npm registry but from ${source}, so the age was not checked: ${shorten(names)}`);
+    });
     if (tooNew.length) {
       logger.warning(`package-lock.json holds versions less than ${days} days old, and npm installs them as they are:`);
       tooNew.forEach(({ spec, publishedAt }) => logger.info(`  • ${spec} (published ${publishedAt.slice(0, 10)})`));
     }
     if (unknown.length) {
-      logger.warning(`The registry didn't say how old these versions are: ${unknown.join(", ")}`);
+      logger.warning(`The registry didn't say how old these versions are: ${shorten(unknown)}`);
     }
 
-    const isFine = !tooNew.length && !unknown.length;
-    if (isFine) logger.success(`All ${checked} versions checked in package-lock.json are at least ${days} days old`);
+    const isFine = !tooNew.length && !unknown.length && !Object.keys(elsewhere).length;
+    if (isFine && checked) logger.success(`All ${checked} versions checked in package-lock.json are at least ${days} days old`);
     return isFine;
   }
 

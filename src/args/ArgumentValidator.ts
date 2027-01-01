@@ -9,6 +9,9 @@
 import { InvalidFormatError, MissingValueError, OutOfRangeError } from "./errors";
 import { SEMVER_PATTERN } from "../constants/semver";
 
+/** A hundred years in days; dates much further back can't be counted */
+const MAX_NUMBER = 36500;
+
 /**
  * Represents a parsed package specification
  */
@@ -55,8 +58,8 @@ export class ArgumentValidator {
     if (isNaN(num)) {
       throw new InvalidFormatError(flag, value, "a positive whole number");
     }
-    if (num < 1) {
-      throw new OutOfRangeError(flag, num, 1);
+    if (num < 1 || num > MAX_NUMBER) {
+      throw new OutOfRangeError(flag, num, 1, MAX_NUMBER);
     }
 
     return num;

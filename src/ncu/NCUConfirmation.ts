@@ -54,10 +54,10 @@ export class NCUConfirmation {
   }
 
   /**
-   * Shows that nothing can be offered because the registry didn't answer
+   * Shows that nothing can be offered because no age could be checked
    */
   showNotChecked(names: readonly string[]): void {
-    logger.warning(`The registry didn't answer for ${names.join(", ")}. Try again later`);
+    logger.warning(`The age of the new versions of ${names.join(", ")} could not be checked. Try again later`);
   }
 
   /**

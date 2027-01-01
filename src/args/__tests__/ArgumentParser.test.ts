@@ -545,4 +545,13 @@ describe("ArgumentParser", () => {
       expect(() => new ArgumentParser(["--days", "-5"], "install").parse()).toThrow("--days requires a number");
     });
   });
+
+  it.each(["install", "update", "quality"] as const)("refuses a word that is not an option for %s", (command) => {
+    expect(() => new ArgumentParser(["dry-run"], command).parse()).toThrow("takes only options");
+    expect(() => new ArgumentParser(["--days", "14"], command).parse()).not.toThrow();
+  });
+
+  it("refuses more days than can be counted", () => {
+    expect(() => new ArgumentParser(["--days=99999999999"], "install").parse()).toThrow("out of range");
+  });
 });

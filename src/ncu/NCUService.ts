@@ -33,7 +33,7 @@ export class NCUService {
 
     // npm-check-updates answers the same when everything is up to date and when it reached nothing.
     const [asked] = Object.entries(this.context.allDependencies).find(([, spec]) => VersionAnalyzer.isRegistrySpec(spec)) ?? [];
-    if (asked && Object.keys(updates).length === 0) await requireRegistry(asked);
+    if (asked && Object.keys(updates).length === 0) requireRegistry(asked);
 
     return this.leaveOutOtherSources(updates);
   }

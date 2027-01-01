@@ -78,7 +78,10 @@ export class AddInstallPackageStep {
     };
   }
 
-  private installPackage(packageSpec: string, { saveDev, before }: ConfirmedPackage): { success: boolean } {
+  private installPackage(packageSpec: string, { saveDev: wantsDev, existing, before }: ConfirmedPackage): { success: boolean } {
+    // Said only for a real move: npm would take a package out of optionalDependencies and peerDependencies too.
+    const saveDev = wantsDev || (existing.location === "devDependencies" ? false : undefined);
+
     if (this.npmRunner) {
       return this.npmRunner.installSingle(packageSpec, saveDev, before);
     }

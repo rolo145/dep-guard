@@ -177,6 +177,12 @@ export class ArgumentParser {
    * @throws InvalidFlagForCommandError if command-specific flags are misused
    */
   private validateFlagCombinations(options: CliOptions): void {
+    // A forgotten dash ("update dry-run") would start the real thing
+    const [extra] = this.parsePackageArgs();
+    if (extra && this.subcommand && ["install", "update", "quality"].includes(this.subcommand)) {
+      throw new ValidationError(extra, `"${this.subcommand}" takes only options, not "${extra}"`);
+    }
+
     // --dry-run can only be used with the "update" command
     if (options.dryRun && this.subcommand && this.subcommand !== "update") {
       throw new InvalidFlagForCommandError("--dry-run", this.subcommand, ["update"]);

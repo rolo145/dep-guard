@@ -16,7 +16,8 @@ import type { IExecutionContext } from "../context/IExecutionContext";
 import { VersionAnalyzer } from "./VersionAnalyzer";
 import { logger } from "../logger";
 import { MAX_CONCURRENT_REQUESTS } from "../constants/network";
-import { type LockedEntry, readLockedPackages } from "../context/lockfile";
+import { getLockedVersion, type Lockfile, readLockfile } from "../context/lockfile";
+import { SEMVER_PATTERN } from "../constants/semver";
 import { PackageResolverService } from "./PackageResolverService";
 import { RegistryFetchError } from "./errors";
 
@@ -61,7 +62,9 @@ export class NCURegistryService {
       // npm-check-updates knows it and the public registry doesn't: it comes from a private one. npm itself still
       // refuses a version that is too new, when that registry says when it was published.
       if (error instanceof RegistryFetchError && error.statusCode === 404) {
-        return { outcome: "private", version: suggestedVersion };
+        const version = VersionAnalyzer.cleanVersion(suggestedVersion);
+        // Only an exact version can be installed; npm-check-updates can suggest "2.x".
+        return SEMVER_PATTERN.test(version) ? { outcome: "private", version } : { outcome: "failed" };
       }
       return { outcome: "failed" };
     }
@@ -84,11 +87,11 @@ export class NCURegistryService {
   }
 
   /** An unreadable lockfile only means less to compare with. */
-  private readLocked(): Record<string, LockedEntry> {
+  private readLocked(): Lockfile | null {
     try {
-      return readLockedPackages() ?? {};
+      return readLockfile();
     } catch {
-      return {};
+      return null;
     }
   }
 
@@ -138,7 +141,7 @@ export class NCURegistryService {
 
         if (found.outcome === "failed") {
           this.notChecked.push(name);
-          show("⚠", ` (left out: the registry didn't answer, so the age of ${suggestedVersion} is not known)`);
+          show("⚠", ` (left out: the age of ${suggestedVersion} could not be checked)`);
           continue;
         }
         if (found.outcome === "too_new") {
@@ -148,7 +151,7 @@ export class NCURegistryService {
 
         const { version } = found;
         const current = allDependencies[name] ?? "";
-        const installed = locked[`node_modules/${name}`]?.version ?? "";
+        const installed = (locked && getLockedVersion(locked, name)) ?? "";
 
         if (VersionAnalyzer.cleanVersion(version) === VersionAnalyzer.cleanVersion(current)) {
           show("⊘", " (safe version matches current)");
@@ -164,7 +167,7 @@ export class NCURegistryService {
         filtered[name] = version;
         if (found.outcome === "private") {
           show("⚠", `: ${version} (not in the public registry, its age was not checked)`);
-        } else if (version !== suggestedVersion) {
+        } else if (version !== VersionAnalyzer.cleanVersion(suggestedVersion)) {
           show("📅", `: ${version} (newer ${suggestedVersion} not yet ${days} days old)`);
         } else {
           show("✓", `: ${version}`);

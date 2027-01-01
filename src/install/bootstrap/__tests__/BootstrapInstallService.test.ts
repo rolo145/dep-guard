@@ -202,7 +202,7 @@ describe("BootstrapInstallService", () => {
   });
 
   describe("the age of locked versions", () => {
-    const AGES = { checked: 1, tooNew: [], unknown: [], elsewhere: [] };
+    const AGES = { checked: 1, tooNew: [], unknown: [], elsewhere: {} };
 
     beforeEach(() => {
       mockConfirmationInstance.confirmRun.mockResolvedValue(false);

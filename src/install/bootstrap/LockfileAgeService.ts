@@ -7,7 +7,7 @@
  * @module install/bootstrap/LockfileAgeService
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import { type LockedEntry, readLockedPackages } from "../../context/lockfile";
+import { type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
 import { NPM_REGISTRY_URL, MAX_CONCURRENT_LOOKUPS, REGISTRY_TIMEOUT_MS } from "../../constants/network";
 import { getPackageUrl } from "../../ncu/registry";
 
@@ -19,8 +19,8 @@ export interface LockfileAges {
   tooNew: { spec: string; publishedAt: string }[];
   /** Versions the registry said nothing about */
   unknown: string[];
-  /** Versions from elsewhere: git, a URL, another registry */
-  elsewhere: string[];
+  /** Packages from elsewhere by where: git, a URL, another registry */
+  elsewhere: Record<string, string[]>;
 }
 
 interface LockedVersion {
@@ -31,11 +31,20 @@ interface LockedVersion {
 /** Enough to tell that nothing of a package is new, and much smaller than all its metadata */
 const SHORT_METADATA = { accept: "application/vnd.npm.install-v1+json" };
 
+/** The address of a published version, which nothing may follow: "/@vue/reactivity/-/reactivity-3.5.0.tgz" */
+const TARBALL = /^\/((?:@[\w.~-]+\/)?([\w.~-]+))\/-\/([\w.~-]+)-(\d+\.\d+\.\d+(?:-[\w.-]+)?)\.tgz$/;
+
+/** After this many packages without an answer the rest isn't asked for */
+const MAX_FAILURES = 10;
+
+const RETRY_AFTER_MS = 1000;
+
 /**
  * Finds out when the locked versions were published.
  */
 export class LockfileAgeService {
   private readonly context: IExecutionContext;
+  private failures = 0;
 
   constructor(context: IExecutionContext) {
     this.context = context;
@@ -48,28 +57,35 @@ export class LockfileAgeService {
    * @throws Error when the lockfile can't be read
    */
   async check(): Promise<LockfileAges | null> {
-    const packages = readLockedPackages();
+    const packages = readLockfile()?.packages;
     if (!packages) return null;
 
     const byName = new Map<string, Set<string>>();
-    const elsewhere = new Set<string>();
+    const elsewhere = new Map<string, Set<string>>();
     Object.entries(packages).forEach(([path, entry]) => {
       // Folders of this project, and what comes inside another package and is as old as that one
-      if (!path.includes("node_modules/") || entry.link || entry.inBundle) return;
+      if (!path.includes("node_modules/") || entry.link || this.isBundled(path, packages)) return;
 
       const locked = this.getLockedVersion(path, entry);
       if (!locked) {
-        elsewhere.add(path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length));
+        const source = this.getSource(entry.resolved!);
+        elsewhere.set(source, (elsewhere.get(source) ?? new Set()).add(this.getName(path)));
         return;
       }
       byName.set(locked.name, (byName.get(locked.name) ?? new Set()).add(locked.version));
     });
 
-    const ages: LockfileAges = { checked: 0, tooNew: [], unknown: [], elsewhere: [...elsewhere] };
+    const ages: LockfileAges = {
+      checked: 0,
+      tooNew: [],
+      unknown: [],
+      elsewhere: Object.fromEntries([...elsewhere].map(([source, names]) => [source, [...names].sort()])),
+    };
     const waiting = [...byName];
     const work = async (): Promise<void> => {
       for (let next = waiting.shift(); next; next = waiting.shift()) {
-        await this.checkPackage(next[0], [...next[1]], ages);
+        if (this.failures < MAX_FAILURES) await this.checkPackage(next[0], [...next[1]], ages);
+        else ages.unknown.push(...[...next[1]].map((version) => `${next![0]}@${version}`));
       }
     };
     await Promise.all(Array.from({ length: MAX_CONCURRENT_LOOKUPS }, work));
@@ -80,38 +96,70 @@ export class LockfileAgeService {
   }
 
   /**
+   * Whether it comes inside a package above it. What the project itself or its workspace bundles doesn't: npm downloads it.
+   *
+   * npm goes by what the package above says too, and not by the "inBundle" beside the entry.
+   */
+  private isBundled(path: string, packages: Lockfile["packages"]): boolean {
+    if (packages[path].resolved) return false;
+
+    const parts = path.split("/node_modules/");
+    return parts.slice(1).some((name, index) => {
+      const above = parts.slice(0, index + 1).join("/node_modules/");
+      const bundle = above.includes("node_modules/") && packages[above]?.bundleDependencies;
+      return bundle === true || (Array.isArray(bundle) && bundle.includes(name));
+    });
+  }
+
+  private getName(path: string): string {
+    return path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
+  }
+
+  /** Where an address leads, short enough to read: the host, or the whole address when it has none */
+  private getSource(resolved: string): string {
+    return URL.canParse(resolved) ? new URL(resolved).host || resolved : resolved;
+  }
+
+  /**
    * Reads what will be downloaded from the address, which is what npm goes by; the names beside it are only labels.
    *
-   * @returns Null when it isn't from the public registry
+   * @returns Null when it isn't exactly an address of a version in the public registry
    */
   private getLockedVersion(path: string, { name, version, resolved }: LockedEntry): LockedVersion | null {
     if (!resolved) {
       // npm can leave addresses out (omit-lockfile-registry-resolved)
-      return version ? { name: name ?? path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length), version } : null;
+      return { name: name ?? this.getName(path), version: version ?? "" };
     }
-    if (!resolved.startsWith(`${NPM_REGISTRY_URL}/`)) return null;
+    if (!URL.canParse(resolved)) return null;
 
-    const [wanted, file] = decodeURIComponent(resolved.slice(NPM_REGISTRY_URL.length + 1)).split("/-/");
-    const prefix = `${wanted.split("/").at(-1)}-`;
-    return file?.startsWith(prefix) && file.endsWith(".tgz") ? { name: wanted, version: file.slice(prefix.length, -".tgz".length) } : null;
+    const { origin, username, pathname, search, hash } = new URL(resolved);
+    const [, wanted, last, file, found] = TARBALL.exec(pathname.replace(/%2f/gi, "/")) ?? [];
+    return origin === NPM_REGISTRY_URL && !username && !search && !hash && wanted && file === last ? { name: wanted, version: found } : null;
   }
 
   private async checkPackage(name: string, versions: string[], ages: LockfileAges): Promise<void> {
     const { cutoff } = this.context;
-    ages.checked += versions.length;
 
     try {
       const { modified } = await this.load<{ modified?: string }>(name, SHORT_METADATA);
       // Publishing anything counts as a change, so nothing in it can be newer
-      if (modified && new Date(modified) <= cutoff) return;
+      if (modified && new Date(modified) <= cutoff) {
+        ages.checked += versions.length;
+        return;
+      }
 
       const { time = {} } = await this.load<{ time?: Record<string, string> }>(name);
       versions.forEach((version) => {
         const spec = `${name}@${version}`;
-        if (!time[version]) ages.unknown.push(spec);
-        else if (new Date(time[version]) > cutoff) ages.tooNew.push({ spec, publishedAt: time[version] });
+        if (!time[version]) {
+          ages.unknown.push(spec);
+          return;
+        }
+        ages.checked += 1;
+        if (new Date(time[version]) > cutoff) ages.tooNew.push({ spec, publishedAt: time[version] });
       });
     } catch {
+      this.failures += 1;
       ages.unknown.push(...versions.map((version) => `${name}@${version}`));
     }
   }
@@ -119,10 +167,12 @@ export class LockfileAgeService {
   private async load<Metadata>(name: string, headers: Record<string, string> = {}, attempts = 2): Promise<Metadata> {
     try {
       const answer = await fetch(getPackageUrl(name), { headers, signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
+      if (answer.status === 404) attempts = 1;
       if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
       return await answer.json() as Metadata;
     } catch (error) {
       if (attempts === 1) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
       return this.load(name, headers, attempts - 1);
     }
   }

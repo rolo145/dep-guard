@@ -69,7 +69,7 @@ export class BootstrapInstallService {
     try {
       const ages = await this.ages.check();
       spinner.stop();
-      // Without a lockfile npm looks everything up, and --before applies
+      // Without a lockfile and node_modules npm looks everything up, and --before applies
       return ages ? this.confirmation.showAges(ages) : true;
     } catch (error) {
       spinner.stop();

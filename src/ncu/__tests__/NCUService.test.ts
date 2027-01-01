@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockSpinner = {
   start: vi.fn().mockReturnThis(),
@@ -25,6 +25,9 @@ const mockRegistryInstance = {
   filterUpdatesByAge: vi.fn(),
   notChecked: [] as string[],
 };
+
+const { askNpm } = vi.hoisted(() => ({ askNpm: vi.fn() }));
+vi.mock("../../utils/command", () => ({ runWithOutput: askNpm }));
 
 vi.mock("../NCURunner", () => ({
   NCURunner: class {
@@ -62,6 +65,7 @@ describe("NCUService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    askNpm.mockReturnValue({ success: true, output: "" });
 
     mockContext = {
       cutoff: new Date(),
@@ -235,28 +239,21 @@ describe("NCUService", () => {
   });
 
   describe("when npm-check-updates finds nothing", () => {
-    const answer = vi.fn();
-
     beforeEach(() => {
-      vi.stubGlobal("fetch", answer);
       mockRunnerInstance.loadUpdates.mockResolvedValue({});
     });
 
-    afterEach(() => {
-      vi.unstubAllGlobals();
-    });
-
-    it.each([200, 404])("believes it when the registry answers %i", async (status) => {
-      answer.mockResolvedValue({ status });
+    it.each([
+      ["has the package", { success: true, output: "4.17.21" }],
+      ["doesn't have it", { success: false, output: "npm error code E404" }],
+    ])("believes it when the registry %s", async (_what, answer) => {
+      askNpm.mockReturnValue(answer);
 
       expect(await service.loadUpdates()).toStrictEqual({});
     });
 
-    it.each([
-      ["can't be reached", () => answer.mockRejectedValue(new TypeError("fetch failed"))],
-      ["is broken", () => answer.mockResolvedValue({ status: 503 })],
-    ])("doesn't say up to date when the registry %s", async (_what, prepare) => {
-      prepare();
+    it.each(["ECONNREFUSED", "E429", "E500", "ETIMEDOUT"])("doesn't say up to date after %s", async (code) => {
+      askNpm.mockReturnValue({ success: false, output: `npm error code ${code}` });
 
       await expect(service.loadUpdates()).rejects.toThrow("The npm registry didn't answer");
     });
@@ -268,7 +265,7 @@ describe("NCUService", () => {
       mockContext.allDependencies.lodash = "github:me/lodash";
       await service.loadUpdates();
 
-      expect(answer).not.toHaveBeenCalled();
+      expect(askNpm).not.toHaveBeenCalled();
     });
   });
 });

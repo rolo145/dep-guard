@@ -64,7 +64,7 @@ The skill file can be installed from the repository above and invoked as a slash
 📦 **Exact Version Management**
 - All installs use `--save-exact` (no `^` or `~`)
 - Reproducible dependency trees
-- Only versions older than the safety buffer are allowed
+- New versions come in only when they are older than the safety buffer
 
 🤖 **Automation-Friendly**
 - Standalone subcommands for each pipeline stage
@@ -84,7 +84,8 @@ Fresh install of all dependencies from `package.json`:
 - Falls back to `npm install` with the same flags when `--allow-npm-install` is used
 - Applies the safety buffer (default: 7 days) to every version npm looks up, and brings `package-lock.json` in line with `package.json`
 - npm installs what `package-lock.json` already holds as it is, so dep-guard looks up the age of those versions first. When some are too new, or the registry doesn't say, it lists them and asks, with No as the default
-- Versions from elsewhere (git, a URL, another registry) are named, but their age is not checked
+- Versions from elsewhere (git, a URL, another registry) are listed with where they come from, and need a Yes too: their age can't be checked
+- `update` and `add` don't look at the rest of the lockfile: run `install` first on a project or a branch you don't know
 
 ---
 
@@ -106,7 +107,7 @@ Safe dependency updates with multiple guardrails.
 **Highlights:**
 - Interactive update selection
 - Per-package NPQ validation
-- `--dry-run --json` mode outputs structured update list for automation; `notChecked` names packages left out because the registry didn't answer
+- `--dry-run --json` mode outputs structured update list for automation; `notChecked` names packages left out because the age of their new version could not be checked
 - Packages that are not in the public registry are offered with a warning: their age can't be checked here
 - Aliases (`npm:`), git, file and URL dependencies are listed as skipped: update them by hand
 - User can cancel at any point (Ctrl+C)
