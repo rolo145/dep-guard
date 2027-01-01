@@ -66,12 +66,16 @@ it("says it differently when nothing could be checked", async () => {
   expect(ui.confirmOthers).toHaveBeenLastCalledWith(false);
 });
 
-it("lets npm go elsewhere only after a Yes", async () => {
+it("lets npm go elsewhere only after a Yes, and only when something like that was listed", async () => {
   ui.showAges.mockReturnValue(false);
+  check.mockResolvedValue({ hasIndirect: true });
+  await service.allowOthers();
+  ui.confirmOthers.mockResolvedValue(true);
+  check.mockResolvedValue({ hasIndirect: false });
   await service.allowOthers();
   expect(allowOtherSources).not.toHaveBeenCalled();
 
-  ui.confirmOthers.mockResolvedValue(true);
+  check.mockResolvedValue({ hasIndirect: true });
   await service.allowOthers();
   expect(allowOtherSources).toHaveBeenCalledOnce();
 });

@@ -14,15 +14,41 @@ const isWithin = (folder: string, other: string): boolean => {
   return !way.startsWith("..") && !path.isAbsolute(way);
 };
 
-/** npx and npm scripts put node_modules/.bin first, and "." stands for wherever the command runs. */
-function isTrusted(folder: string): boolean {
-  if (!path.isAbsolute(folder) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(folder)) return false;
-  const project = process.cwd();
-  // Someone working right in their home folder has ~/.local/bin in it
-  return isWithin(os.homedir(), project) || !isWithin(folder, project);
+const realPath = (folder: string): string => {
+  try {
+    return fs.realpathSync.native(folder);
+  } catch {
+    return folder;
+  }
+};
+
+/**
+ * The folder of the whole project: the highest one with a package.json or a repository, below the home folder
+ */
+function findProject(): string {
+  const home = realPath(os.homedir());
+  const start = realPath(process.cwd());
+  let project = start;
+  for (let folder = start; folder !== home && folder !== path.dirname(folder); folder = path.dirname(folder)) {
+    if (["package.json", ".git"].some((name) => fs.existsSync(path.join(folder, name)))) project = folder;
+  }
+  return project;
 }
 
-const trustedFolders = (): string[] => (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter).filter(isTrusted);
+/** npx and npm scripts put node_modules/.bin first, and "." stands for wherever the command runs. */
+function isTrusted(folder: string, project: string): boolean {
+  if (!path.isAbsolute(folder)) return false;
+  // Also where a link leads
+  return [folder, realPath(folder)].every((place) =>
+    !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(place) &&
+    // Someone working right in their home folder has ~/.local/bin in it
+    (isWithin(realPath(os.homedir()), project) || !isWithin(place, project)));
+}
+
+function trustedFolders(): string[] {
+  const project = findProject();
+  return (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter).filter((folder) => isTrusted(folder, project));
+}
 
 /**
  * Finds a program
@@ -31,12 +57,14 @@ const trustedFolders = (): string[] => (process.env.PATH ?? process.env.Path ?? 
  */
 export function findProgram(name: string): string | null {
   const endings = process.platform === "win32" ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
+  const project = findProject();
   const files = trustedFolders().flatMap((folder) => endings.map((ending) => path.join(folder, name + ending)));
 
   return files.find((file) => {
     try {
       fs.accessSync(file, fs.constants.X_OK);
-      return fs.statSync(file).isFile();
+      // The program itself can be a link into the project too
+      return fs.statSync(file).isFile() && (isWithin(realPath(os.homedir()), project) || !isWithin(realPath(file), project));
     } catch {
       return false;
     }

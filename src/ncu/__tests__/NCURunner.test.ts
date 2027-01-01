@@ -19,13 +19,14 @@ describe("NCURunner", () => {
     it("calls ncu with correct options", async () => {
       vi.mocked(ncuRun).mockResolvedValue({ lodash: "5.0.0" });
 
-      await runner.loadUpdates();
+      await runner.loadUpdates(() => true);
 
       expect(ncuRun).toHaveBeenCalledWith({
         packageFile: "package.json",
         upgrade: false,
         jsonUpgraded: true,
         packageManager: "npm",
+        dep: ["prod", "dev", "optional"],
         filter: expect.any(Function),
         filterResults: expect.any(Function),
       });
@@ -35,7 +36,7 @@ describe("NCURunner", () => {
       const updates = { lodash: "5.0.0", express: "4.19.0" };
       vi.mocked(ncuRun).mockResolvedValue(updates);
 
-      const { updates: result } = await runner.loadUpdates();
+      const { updates: result } = await runner.loadUpdates(() => true);
 
       expect(result).toStrictEqual(updates);
     });
@@ -43,7 +44,7 @@ describe("NCURunner", () => {
     it("returns empty object when ncu returns null", async () => {
       vi.mocked(ncuRun).mockResolvedValue(null as any);
 
-      const { updates: result } = await runner.loadUpdates();
+      const { updates: result } = await runner.loadUpdates(() => true);
 
       expect(result).toStrictEqual({});
     });
@@ -51,7 +52,7 @@ describe("NCURunner", () => {
     it("returns empty object when ncu returns undefined", async () => {
       vi.mocked(ncuRun).mockResolvedValue(undefined);
 
-      const { updates: result } = await runner.loadUpdates();
+      const { updates: result } = await runner.loadUpdates(() => true);
 
       expect(result).toStrictEqual({});
     });
@@ -64,7 +65,7 @@ describe("NCURunner", () => {
       return {};
     });
 
-    expect((await runner.loadUpdates()).answered).toStrictEqual(new Set(["lodash"]));
+    expect((await runner.loadUpdates(() => true)).answered).toStrictEqual(new Set(["lodash"]));
   });
 
   it("doesn't ask about what is not from the registry, because that would run git", async () => {

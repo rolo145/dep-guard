@@ -15,6 +15,8 @@ vi.mock("../../logger", () => ({
   },
 }));
 
+vi.mock("../../npq/osv", () => ({ findOsvGap: async () => null }));
+
 import { NpqWorkflowOrchestrator } from "../NpqWorkflowOrchestrator";
 import { NPQRunner } from "../../npq/NPQRunner";
 import { AllowlistReader } from "../../allowlist/AllowlistReader";

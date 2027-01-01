@@ -297,4 +297,14 @@ describe("NCUService", () => {
       expect(mockConfirmationInstance.showNoUpdates).toHaveBeenCalledWith(false);
     });
   });
+
+  it("lets npm-check-updates ask only about dependencies from the registry, not about anything else in package.json", async () => {
+    Object.assign(mockContext, { raw: { dependencies: { lodash: "^4.17.0", fork: "me/fork" }, devDependencies: { both: "1.0.0" }, optionalDependencies: { both: "me/both" } } });
+    mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set(["lodash"]) });
+
+    await service.loadUpdates();
+
+    const isOwn = mockRunnerInstance.loadUpdates.mock.lastCall![0] as (name: string) => boolean;
+    expect(["lodash", "fork", "both", "x"].filter(isOwn)).toStrictEqual(["lodash"]);
+  });
 });

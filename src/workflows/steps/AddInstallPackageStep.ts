@@ -45,7 +45,7 @@ export class AddInstallPackageStep {
 
     // Step 1: Install the package, and whatever else the lockfile brings with it
     logger.newLine();
-    if (!await this.lockfile.allowOthers() || !(await this.coverage?.allowGap([packageSpec]) ?? true)) {
+    if (!await this.lockfile.allowOthers() || !(await this.coverage?.allowGap([packageSpec], confirmed.before) ?? true)) {
       return { success: false, cancelReason: "Nothing was installed" };
     }
 

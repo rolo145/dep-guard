@@ -105,7 +105,7 @@ export class ScfwWorkflowOrchestrator {
         success = result.success;
       } else {
         const coverage = new ScfwCoverageService(context);
-        unchecked = coverage.findGap(packageSpecs);
+        unchecked = await coverage.findGap(packageSpecs);
         if (unchecked) {
           coverage.showGap(unchecked);
           if (!this.options.allowUnchecked) throw new PrerequisiteError(`scfw can't check this, nothing was installed: ${unchecked}. Use --allow-unchecked to install it anyway`);

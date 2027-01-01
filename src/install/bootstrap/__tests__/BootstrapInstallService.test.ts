@@ -16,18 +16,17 @@ const { checkAges } = vi.hoisted(() => ({ checkAges: vi.fn() }));
 vi.mock("../../lockfile/LockfileCheckService", () => ({
   LockfileCheckService: class {
     areAgesFine = checkAges;
+    acceptListed = acceptListed;
   },
 }));
 
-const { gap, allowOtherSources } = vi.hoisted(() => ({ gap: { find: vi.fn(), show: vi.fn() }, allowOtherSources: vi.fn() }));
+const { gap, acceptListed } = vi.hoisted(() => ({ gap: { find: vi.fn(), show: vi.fn() }, acceptListed: vi.fn() }));
 vi.mock("../../scfw/ScfwCoverageService", () => ({
   ScfwCoverageService: class {
     findGap = gap.find;
     showGap = gap.show;
   },
 }));
-vi.mock("../../../utils/npm", () => ({ allowOtherSources }));
-
 vi.mock("../BootstrapInstallRunner", () => ({
   BootstrapInstallRunner: class {
     run = mockRunnerInstance.run;
@@ -229,13 +228,12 @@ describe("BootstrapInstallService", () => {
     expect(mockConfirmationInstance.confirmRun).toHaveBeenLastCalledWith(true);
   });
 
-  it.each([[true, 0], [false, 1]])("lets npm go elsewhere only after a Yes to what was listed (all fine: %s)", async (isFine, times) => {
-    checkAges.mockResolvedValue(isFine);
-    mockConfirmationInstance.confirmRun.mockResolvedValue(true);
+  it.each([true, false])("takes what was listed for accepted only after a Yes: %s", async (answer) => {
+    mockConfirmationInstance.confirmRun.mockResolvedValue(answer);
     mockRunnerInstance.run.mockReturnValue({ success: true });
 
     await service.run();
 
-    expect(allowOtherSources).toHaveBeenCalledTimes(times);
+    expect(acceptListed).toHaveBeenCalledTimes(answer ? 1 : 0);
   });
 });

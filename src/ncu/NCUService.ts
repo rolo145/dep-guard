@@ -31,9 +31,11 @@ export class NCUService {
   }
 
   async loadUpdates(): Promise<Record<string, string>> {
-    const outside = new Map(getSpecs(this.context.raw).filter(([, spec]) => !VersionAnalyzer.isRegistrySpec(spec)));
+    const specs = getSpecs(this.context.raw);
+    const own = new Set(specs.filter(([, spec]) => VersionAnalyzer.isRegistrySpec(spec)).map(([name]) => name));
+    const outside = new Map(specs.filter(([, spec]) => !VersionAnalyzer.isRegistrySpec(spec)));
     const spinner = this.confirmation.showQueryingUpdates();
-    const { updates, answered } = await this.runner.loadUpdates((name) => !outside.has(name));
+    const { updates, answered } = await this.runner.loadUpdates((name) => own.has(name) && !outside.has(name));
     spinner.stop();
 
     const asked = Object.entries(this.context.allDependencies).filter(([, spec]) => VersionAnalyzer.isRegistrySpec(spec) && VersionAnalyzer.hasVersion(spec)).map(([name]) => name);

@@ -346,7 +346,7 @@ describe("AddInstallPackageStep", () => {
       name: "ms", version: "2.1.3", wasSpecified: true, saveDev: false, existing: { exists: false }, npqPassed: true, userConfirmed: true,
     });
 
-    expect(coverage.allowGap).toHaveBeenCalledWith(["ms@2.1.3"]);
+    expect(coverage.allowGap).toHaveBeenCalledWith(["ms@2.1.3"], undefined);
     expect(result.cancelReason).toBe("Nothing was installed");
     expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
   });

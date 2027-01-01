@@ -12,33 +12,31 @@ import path from "path";
 import { NPM_REGISTRY_URL } from "../constants/network";
 import { plain } from "../utils/text";
 
-/** Where packages come from, how safely, and what runs on the way */
-const WATCHED = new Set([
-  "registry", "replace-registry-host", "proxy", "https-proxy", "http-proxy", "noproxy", "no-proxy", "local-address",
-  "strict-ssl", "ca", "cafile", "cert", "certfile", "key", "keyfile",
-  "git", "shell", "script-shell", "node-options", "node-gyp", "editor", "viewer", "browser", "init-module",
-  "userconfig", "globalconfig", "prefix", "global", "location", "cache",
-  "allow-git", "allow-remote", "allow-file", "allow-directory", "allow-scripts", "dangerously-allow-all-scripts",
+/**
+ * Settings that change neither where packages come from, nor which ones, nor what runs. Everything else is asked about:
+ * scfw doesn't see these files at all, so even a setting that only changes versions makes it check something else.
+ */
+const HARMLESS = new Set([
+  "access", "audit", "audit-level", "color", "commit-hooks", "description", "engine-strict", "fetch-retries", "fetch-retry-factor",
+  "fetch-retry-maxtimeout", "fetch-retry-mintimeout", "fetch-timeout", "foreground-scripts", "fund", "git-tag-version", "heading",
+  "if-present", "init-author-email", "init-author-name", "init-author-url", "init-license", "init-private", "init-type", "init-version",
+  "json", "loglevel", "logs-max", "long", "maxsockets", "message", "min-release-age", "prefer-offline", "prefer-online", "progress",
+  "provenance", "save", "save-bundle", "save-dev", "save-exact", "save-optional", "save-peer", "save-prefix", "save-prod",
+  "sign-git-commit", "sign-git-tag", "tag-version-prefix", "timing", "unicode", "update-notifier", "usage", "yes",
+  // Only pnpm knows these
+  "auto-install-peers", "dedupe-peer-dependents", "hoist", "hoist-pattern", "link-workspace-packages", "modules-dir", "node-linker",
+  "prefer-workspace-packages", "public-hoist-pattern", "resolution-mode", "shamefully-hoist", "side-effects-cache",
+  "strict-peer-dependencies", "virtual-store-dir",
 ]);
 
-/** A name as npm reads it: it can be in quotes, as JSON */
-function readName(text: string): string {
-  const name = text.trim();
-  if (/^".*"$/.test(name)) {
-    try {
-      return String(JSON.parse(name));
-    } catch {
-      return name;
-    }
-  }
-  return name.replace(/^'(.*)'$/, "$1");
-}
+/** A name written plainly. npm also takes names in quotes, in code, or cut by ";" and "#", and those have to be seen. */
+const PLAIN_NAME = /^[a-z]+(?:-[a-z]+)*(?:\[\])?$/;
 
-function isWatched(name: string, value: string): boolean {
-  const key = name.toLowerCase().replaceAll("_", "-").replace(/\[\]$/, "");
-  if (key === "registry" || key.endsWith(":registry")) return value.replace(/^["']|["']$/g, "").replace(/\/$/, "") !== NPM_REGISTRY_URL;
-  // A secret from the environment for a server the project names, or a name put together from the environment
-  return WATCHED.has(key) || name.includes("${") || (name.startsWith("//") && value.includes("${"));
+function isHarmless(name: string, value: string): boolean {
+  if (name === "registry") return value.replace(/\s*[;#].*$/, "").replace(/\/$/, "") === NPM_REGISTRY_URL;
+  // Scripts of packages are always off here, so only turning them on would be something new
+  if (name === "ignore-scripts") return value === "true";
+  return PLAIN_NAME.test(name) && HARMLESS.has(name.replace("[]", "")) && !value.includes("${");
 }
 
 /**
@@ -55,19 +53,19 @@ function findFiles(): string[] {
 }
 
 /**
- * Finds settings in the project's .npmrc that change what the checks are worth
+ * Finds settings in the project's .npmrc that can change what the checks are worth
  *
  * @returns One line for each, without secrets
  */
 export function findProjectSettings(): string[] {
   return findFiles().flatMap((file) => {
-    const lines = fs.readFileSync(file, "utf8").split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !/^[;#]/.test(line));
+    const lines = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !/^[;#]/.test(line));
     return lines.flatMap((line) => {
       const at = line.indexOf("=");
-      const name = readName(at === -1 ? line : line.slice(0, at));
+      const name = (at === -1 ? line : line.slice(0, at)).trim();
       const value = at === -1 ? "true" : line.slice(at + 1).trim();
-      if (!isWatched(name, value)) return [];
-      const isSecret = /auth|password|^key$/i.test(name);
+      if (isHarmless(name, value)) return [];
+      const isSecret = /auth|password|key/i.test(name);
       return [`${plain(name)}=${isSecret && !value.includes("${") ? "…" : plain(value)} (${plain(path.relative(process.cwd(), file) || file)})`];
     });
   });

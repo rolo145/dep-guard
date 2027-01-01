@@ -53,7 +53,7 @@ export class NPQService {
     let passed = false;
     try {
       const result = this.runner.checkCapturingOutput(packageSpec);
-      const gap = await findOsvGap();
+      const gap = await findOsvGap(packageSpec, result.outputLines);
       [...result.outputLines, ...gap ? [gap] : []].forEach((line) => console.log("  " + line));
       passed = result.passed && !gap;
     } catch (err) {

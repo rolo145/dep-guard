@@ -13,6 +13,7 @@
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { FILES } from "../constants/files";
+import { plain } from "../utils/text";
 import type { AllowlistFile, AllowlistCheckResult } from "./types";
 
 /**
@@ -90,7 +91,7 @@ export class AllowlistReader {
       return (JSON.parse(content) ?? {}) as AllowlistFile;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`dep-guard: warning: could not parse ${FILES.ALLOWLIST}: ${reason}\n`);
+      process.stderr.write(`dep-guard: warning: could not parse ${FILES.ALLOWLIST}: ${plain(reason)}\n`);
       return {};
     }
   }

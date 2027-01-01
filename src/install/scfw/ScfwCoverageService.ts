@@ -12,11 +12,14 @@ import { join } from "path";
 import { confirm } from "@inquirer/prompts";
 import { FILES } from "../../constants/files";
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import { findLeftOut, getLockedVersion, isInstalled, type Lockfile, readLockfile, readManifests } from "../../context/lockfile";
+import { findLeftOut, getLockedVersion, getPackageName, getRegistryPackage, isInstalled, type Lockfile, readLockfile, readManifests } from "../../context/lockfile";
 import { getSpecs } from "../../context/PackageJsonReader";
 import { withCancellationHandling } from "../../errors";
 import { logger } from "../../logger";
+import { countVulnerabilities } from "../../npq/osv";
 import { runWithOutput } from "../../utils/command";
+import { getSourceLimits } from "../../utils/npm";
+import { plain } from "../../utils/text";
 import { ERROR_ON_BLOCK, requireWorkingScfw } from "./blocking";
 
 /**
@@ -33,10 +36,11 @@ export class ScfwCoverageService {
    * Looks for a reason why scfw can't check an install
    *
    * @param packageSpecs - Packages to install; none for everything in package.json
+   * @param before - Newest publish date npm will accept
    * @returns The reason, null when scfw checks all of it
    * @throws PrerequisiteError when scfw would not work at all
    */
-  findGap(packageSpecs: string[] = []): string | null {
+  async findGap(packageSpecs: string[] = [], before: string = this.context.cutoffIso): Promise<string | null> {
     requireWorkingScfw();
 
     let lockfile: Lockfile;
@@ -50,14 +54,16 @@ export class ScfwCoverageService {
     if (fs.existsSync(join(root, FILES.NPM_SHRINKWRAP_JSON))) return "scfw doesn't read npm-shrinkwrap.json";
     if (here || readManifests(root)[0]?.workspaces) return "scfw doesn't see workspaces";
 
-    const targets = this.askForTargets(packageSpecs);
-    if (!targets) return "npm failed in the copy of the project scfw checks, for example over a local file or a private registry";
+    const targets = this.askForTargets(packageSpecs, before);
+    if (!targets) return "npm failed in the copy of the project scfw checks, for example over a local file or a private registry; scfw can fail on it too";
 
     if (packageSpecs.length) {
       const unseen = packageSpecs.filter((spec) => !targets.includes(spec) && !this.isThere(lockfile, spec));
-      return unseen.length ? `scfw doesn't see ${unseen.join(", ")}` : null;
+      if (unseen.length) return `scfw doesn't see ${unseen.join(", ")}`;
+    } else if (!targets.length && this.isAnythingMissing(lockfile)) {
+      return "scfw sees nothing to install, and something is missing";
     }
-    return !targets.length && this.isAnythingMissing(lockfile) ? "scfw sees nothing to install, and something is missing" : null;
+    return this.findAliasGap(lockfile);
   }
 
   /**
@@ -65,8 +71,8 @@ export class ScfwCoverageService {
    *
    * @returns Whether to go on
    */
-  async allowGap(packageSpecs: string[]): Promise<boolean> {
-    const gap = this.findGap(packageSpecs);
+  async allowGap(packageSpecs: string[], before?: string): Promise<boolean> {
+    const gap = await this.findGap(packageSpecs, before);
     if (!gap) return true;
 
     this.showGap(gap);
@@ -74,20 +80,43 @@ export class ScfwCoverageService {
   }
 
   showGap(gap: string): void {
-    logger.warning(`scfw can't check this for known malware and vulnerabilities: ${gap}`);
+    logger.warning(`scfw can't check this for known malware and vulnerabilities: ${plain(gap)}`);
   }
 
   /**
    * @returns Packages scfw would check, null when npm failed for it
    */
-  private askForTargets(packageSpecs: string[]): string[] | null {
+  private askForTargets(packageSpecs: string[], before: string): string[] | null {
     const { output } = runWithOutput("scfw", [
       "--log-level", "INFO", "run", "--dry-run", ERROR_ON_BLOCK,
-      "npm", "install", ...packageSpecs, "--save-exact", "--ignore-scripts", "--before", this.context.cutoffIso,
+      "npm", "install", ...packageSpecs, "--save-exact", "--ignore-scripts", "--before", before, ...getSourceLimits(),
     ]);
     const [, list] = /Command would install: \[(.*)\]/.exec(output) ?? [];
     if (list === undefined || output.includes("results in error")) return null;
     return list.split(",").map((target) => target.trim()).filter(Boolean);
+  }
+
+  /**
+   * scfw looks for the name a package is installed under. For an alias that is made up, so the real one is looked up here.
+   */
+  private async findAliasGap(lockfile: Lockfile): Promise<string | null> {
+    const { packages, root } = lockfile;
+    const leftOut = findLeftOut(lockfile);
+    const locked = Object.entries(packages).flatMap(([path, entry]) => {
+      if (!path.includes("node_modules/") || entry.link || leftOut.has(path) || isInstalled(lockfile, path)) return [];
+      const found = getRegistryPackage(path, entry);
+      return found && found.name !== getPackageName(path) ? [{ alias: getPackageName(path), ...found }] : [];
+    });
+    const known = new Set(Object.keys(packages).map(getPackageName));
+    const [unlocked] = readManifests(root).flatMap(getSpecs).find(([name, spec]) => spec.startsWith("npm:") && !known.has(name)) ?? [];
+    if (unlocked) return `scfw looks for ${unlocked}, which is another name for a package that is not in the lockfile yet`;
+
+    const answers = await Promise.all(locked.map(async ({ alias, name, version }) => {
+      const count = await countVulnerabilities(name, version);
+      if (count === 0) return [];
+      return [`${alias} is another name for ${name}@${version}, which ${count === null ? "could not be looked up" : "has known vulnerabilities"}`];
+    }));
+    return answers.flat()[0] ?? null;
   }
 
   private isThere(lockfile: Lockfile, spec: string): boolean {

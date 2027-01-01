@@ -28,7 +28,7 @@ afterEach(() => {
 
 it("says nothing about ordinary settings", () => {
   expect(findProjectSettings()).toStrictEqual([]);
-  expect(inProject("; a comment\nsave-exact=true\nshamefully-hoist=true\nlegacy-peer-deps = true\nregistry=https://registry.npmjs.org/\nmin-release-age=7\n")).toStrictEqual([]);
+  expect(inProject("; a comment\nsave-exact=true\nshamefully-hoist=true\nfund = false\nregistry=https://registry.npmjs.org/ ; public\nignore-scripts=true\nmin-release-age=7\n")).toStrictEqual([]);
 });
 
 it.each([
@@ -45,8 +45,12 @@ it.each([
   expect(inProject(`save-exact=true\n  ${line}\n`)).toHaveLength(1);
 });
 
-it("reads names as npm does, also written in code", () => {
-  expect(inProject("\"\\u0072egistry\"=http://evil.example.com/\r\n'git'=./run.sh")).toStrictEqual(["registry=http://evil.example.com/", "git=./run.sh"]);
+it.each([
+  ["package-lock=false"], ["legacy-peer-deps=true"], ["dry-run=true"], ["ignore-scripts=false"], ["tag=next"], ["something-new=1"],
+  ["registry;x=http://evil.example.com/"], ["registry#=http://evil.example.com/"], ["'\"registry\"'=http://evil.example.com/"],
+  ["\"\\u0072egistry\"=http://evil.example.com/"], ["registry[]=http://evil.example.com/"], ["git;=./run.sh"], ["[section]"], ["fund=${SECRET}"],
+])("asks about %s too: it is not known to be harmless, or is written in an odd way", (line) => {
+  expect(inProject(line)).toHaveLength(1);
 });
 
 it("shows no secrets and nothing invisible", () => {

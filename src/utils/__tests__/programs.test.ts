@@ -52,3 +52,18 @@ it("leaves the rest of the environment as it is", () => {
 
   expect(getSafeEnv()).toMatchObject({ DEP_GUARD_TEST: "1", NoDefaultCurrentDirectoryInExePath: "1" });
 });
+
+it("doesn't take one from the project over a link or from a workspace", { skip: process.platform === "win32" }, () => {
+  const [inside, tools] = [put("project/tools"), put("tools")];
+  fs.symlinkSync(inside, path.join(base, "linked"));
+  fs.mkdirSync(path.join(base, "linked-file"));
+  fs.symlinkSync(path.join(inside, "scfw"), path.join(base, "linked-file/scfw"));
+  fs.writeFileSync(path.join(base, "project/package.json"), "{}");
+  fs.mkdirSync(path.join(base, "project/packages/a"), { recursive: true });
+
+  for (const cwd of ["project", "project/packages/a"]) {
+    vi.mocked(process.cwd).mockReturnValue(path.join(base, cwd));
+    use(path.join(base, "linked"), path.join(base, "linked-file"), inside, tools);
+    expect(path.dirname(findProgram("scfw")!)).toBe(tools);
+  }
+});

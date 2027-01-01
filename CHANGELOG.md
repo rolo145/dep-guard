@@ -8,8 +8,9 @@
 - `--days=30` works; it was ignored and the default of 7 days applied. Unknown options are refused, so a mistyped `--dry-run` doesn't start the real update, and `--days` takes whole numbers only
 
 - dep-guard finds out whether scfw really sees what would be installed. With a local file, a private registry, workspaces or `npm-shrinkwrap.json` scfw checked nothing and installed, and dep-guard called it a success. Now it asks, and `dep-guard scfw` fails unless it gets `--allow-unchecked`
-- Settings in the project's `.npmrc` that name another registry, a proxy or a program are listed before npm is started, and need a Yes or `--allow-unchecked`
-- `update` no longer makes npm-check-updates run git for dependencies from git, and no longer reads settings of yarn and pnpm
+- Settings in the project's `.npmrc` that are not known to be harmless, such as another registry, a proxy or a program, are listed before npm is started, and need a Yes or `--allow-unchecked`
+- A package installed under another name (`npm:` alias) is looked up under its real one, which scfw doesn't do
+- `update` no longer makes npm-check-updates run git for dependencies or a `packageManager` from git, and no longer reads settings of yarn and pnpm
 - scfw and npm are never taken from the project or from `node_modules/.bin`
 - Addresses in `package.json` that the lockfile doesn't have, a lone `yarn.lock` and a package under another one's name are listed before an install. Addresses only a dependency asks for are refused by npm
 - Names, versions and messages can't move the cursor, erase or add lines in the terminal

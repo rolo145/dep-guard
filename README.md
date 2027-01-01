@@ -257,7 +257,7 @@ scfw works on a copy of the project, without workspaces, `npm-shrinkwrap.json`, 
 
 ### The Project's Own Settings
 
-A project's `.npmrc` can name another registry, a proxy or a program to run, and the checks would then be about something else. dep-guard lists such settings before it starts npm and asks. Commands that ask nothing (`npq`, `scfw`, `update --dry-run`) fail unless you add `--allow-unchecked`. Your own `~/.npmrc` is not questioned.
+A project's `.npmrc` can name another registry, a proxy or a program to run, and the checks would then be about something else. dep-guard lists every setting it doesn't know to be harmless before it starts npm, and asks. Commands that ask nothing (`npq`, `scfw`, `update --dry-run`) fail unless you add `--allow-unchecked`. Your own `~/.npmrc` is not questioned.
 
 ### What It Doesn't Protect From
 

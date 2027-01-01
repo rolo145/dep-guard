@@ -9,7 +9,6 @@
 import { BootstrapInstallRunner } from "./BootstrapInstallRunner";
 import { BootstrapInstallConfirmation } from "./BootstrapInstallConfirmation";
 import { ScfwCoverageService } from "../scfw/ScfwCoverageService";
-import { allowOtherSources } from "../../utils/npm";
 import { LockfileCheckService } from "../lockfile/LockfileCheckService";
 import type { IExecutionContext } from "../../context/IExecutionContext";
 import { InstallationFailureError } from "../../errors";
@@ -49,7 +48,7 @@ export class BootstrapInstallService {
     this.confirmation.showHeader();
 
     const areAgesFine = await this.lockfile.areAgesFine();
-    const gap = this.coverage?.findGap();
+    const gap = await this.coverage?.findGap();
     if (gap) this.coverage?.showGap(gap);
 
     const isFine = areAgesFine && !gap;
@@ -57,8 +56,7 @@ export class BootstrapInstallService {
     if (!shouldRun) {
       return null;
     }
-    // Yes was said to what is listed, so npm may take it from there
-    if (!areAgesFine) allowOtherSources();
+    this.lockfile.acceptListed();
 
     const spinner = this.confirmation.showProgress();
     const result = this.runner.run();

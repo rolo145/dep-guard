@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 describe("the age of locked versions", () => {
-  const ages = { checked: 3, tooNew: [], unknown: [], elsewhere: {} };
+  const ages = { checked: 3, tooNew: [], unknown: [], elsewhere: {}, hasIndirect: false };
   const confirmation = new LockfileAgeConfirmation({ ...({} as IExecutionContext), days: 7 });
 
   it("is fine when nothing is new, and promises nothing when nothing was checked", () => {

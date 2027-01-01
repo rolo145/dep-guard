@@ -16,6 +16,7 @@ import type { IExecutionContext } from "../../context/IExecutionContext";
 export class LockfileCheckService {
   private readonly ages: LockfileAgeService;
   private readonly confirmation: LockfileAgeConfirmation;
+  private hasIndirect = false;
 
   constructor(context: IExecutionContext) {
     this.ages = new LockfileAgeService(context);
@@ -41,14 +42,22 @@ export class LockfileCheckService {
     const result = await this.look(true);
     if (result === "fine") return true;
     const isAllowed = await this.confirmation.confirmOthers(result === "not_checked");
-    if (isAllowed) allowOtherSources();
+    if (isAllowed) this.acceptListed();
     return isAllowed;
+  }
+
+  /**
+   * Called after a Yes to what was listed: npm may then take also those that only a dependency asks for
+   */
+  acceptListed(): void {
+    if (this.hasIndirect) allowOtherSources();
   }
 
   private async look(onlyMissing: boolean): Promise<"fine" | "not_fine" | "not_checked"> {
     const spinner = this.confirmation.showCheckingAges();
     try {
       const ages = await this.ages.check(onlyMissing);
+      this.hasIndirect = ages.hasIndirect;
       spinner.stop();
       return this.confirmation.showAges(ages) ? "fine" : "not_fine";
     } catch (error) {

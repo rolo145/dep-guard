@@ -51,6 +51,7 @@ describe("LockfileAgeService", () => {
       tooNew: [{ spec: "@scope/core@1.0.0", publishedAt: NEW }, { spec: "vue@3.5.1", publishedAt: NEW }],
       unknown: [],
       elsewhere: {},
+      hasIndirect: false,
     });
   });
 
@@ -86,7 +87,7 @@ describe("LockfileAgeService", () => {
     };
     registry.set("a", { "1.0.0": OLD });
 
-    expect(await service.check()).toStrictEqual({ checked: 1, tooNew: [], unknown: [], elsewhere: {} });
+    expect(await service.check()).toStrictEqual({ checked: 1, tooNew: [], unknown: [], elsewhere: {}, hasIndirect: false });
   });
 
   it("doesn't believe that something is bundled when npm downloads it", async () => {
@@ -181,13 +182,66 @@ describe("LockfileAgeService", () => {
     state.manifests = [];
   });
 
+  it.each([
+    "me/fork", "me/fork#main", "me/fork?x", "~me/fork", "m+e/fork", "me/fo~rk", "sourcehut:~me/fork", "ssh://git@github.com/me/fork.git",
+    "git://example.com/fork.git", "git@github.com:me/fork.git", "GITHUB:me/fork", " https://example.com/fork", "fork.tgz", "file:fork.tar.gz", "gist:abc",
+  ])("takes %j for an address", async (spec) => {
+    state.packages = {};
+    state.manifests = [{ dependencies: { fork: spec } }];
+
+    expect(Object.values((await service.check()).elsewhere)).toStrictEqual([["fork"]]);
+    state.manifests = [];
+  });
+
+  it.each(["^1.0.0", "1.x || >=2 <3", "latest", "*", "", "npm:vue@3.5.0", "workspace:^", "catalog:", "file:packages/own", "link:../own", "./own", "../own", "~/own"])("doesn't take %j for an address", async (spec) => {
+    state.packages = {};
+    state.manifests = [{ dependencies: { own: spec } }];
+
+    expect((await service.check()).elsewhere).toStrictEqual({});
+    state.manifests = [];
+  });
+
+  it("knows when only a dependency asks for something from elsewhere", async () => {
+    state.packages = { "node_modules/fork": { version: "1.0.0", resolved: "git+ssh://git@github.com/me/fork.git#abc" } };
+    expect((await service.check()).hasIndirect).toBeTruthy();
+
+    state.manifests = [{ dependencies: { fork: "me/fork" } }];
+    expect((await service.check()).hasIndirect).toBeFalsy();
+    state.manifests = [];
+  });
+
+  it("doesn't take a date that is none for an old one", async () => {
+    registry.set("vue", { "3.5.0": "soon" });
+    state.packages = { "node_modules/vue": from("vue", "3.5.0") };
+
+    expect((await service.check()).tooNew).toHaveLength(1);
+  });
+
   it("names a package installed under another one's name, unless package.json gave it", async () => {
     registry.set("is-number", { "7.0.0": OLD });
     state.packages = { "node_modules/lodash": from("is-number", "7.0.0") };
     expect((await service.check()).elsewhere).toStrictEqual({ "another package, is-number": ["lodash"] });
 
-    state.packages = { "": { dependencies: { lodash: "npm:is-number@7.0.0" } }, ...state.packages };
+    state.manifests = [{ dependencies: { lodash: "npm:is-number@7.0.0" } }];
     expect((await service.check()).elsewhere).toStrictEqual({});
+    state.manifests = [];
+  });
+
+  it("believes a dependency that asks for an alias only when the registry says the same", async () => {
+    registry.set("is-number", { "7.0.0": OLD }).set("a", { "1.0.0": OLD });
+    state.packages = {
+      "node_modules/lodash": from("is-number", "7.0.0"),
+      "node_modules/a": { ...from("a", "1.0.0"), dependencies: { lodash: "npm:is-number@7.0.0" } },
+    };
+    const real = ask.getMockImplementation()!;
+    const answerFor = (dependencies: object) => ask.mockImplementation(async (url, options) =>
+      url.endsWith("/a/1.0.0") ? { ok: true, json: async () => ({ dependencies }) } as never : real(url, options));
+
+    answerFor({ lodash: "npm:is-number@^7.0.0" });
+    expect((await service.check()).elsewhere).toStrictEqual({});
+    answerFor({});
+    expect((await service.check()).elsewhere).toStrictEqual({ "another package, is-number": ["lodash"] });
+    ask.mockImplementation(real);
   });
 
   it("can leave out what npm brings nothing new for", async () => {

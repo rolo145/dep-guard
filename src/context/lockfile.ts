@@ -8,6 +8,7 @@
 import fs from "fs";
 import { isAbsolute, join, relative } from "path";
 import { FILES } from "../constants/files";
+import { NPM_REGISTRY_URL } from "../constants/network";
 import { askNpm, hasNpmSetting } from "../utils/npm";
 import type { PackageJson } from "./PackageJsonReader";
 
@@ -179,4 +180,35 @@ export function findLeftOut({ packages }: Lockfile): Set<string> {
 export function getLockedVersion({ packages, here }: Lockfile, name: string): string | undefined {
   const own = here ? packages[`${here}/node_modules/${name}`] : undefined;
   return (own ?? packages[`node_modules/${name}`])?.version;
+}
+
+/** The address of a published version, which nothing may follow: "/@vue/reactivity/-/reactivity-3.5.0.tgz" */
+const TARBALL = /^\/((?:@[\w.~-]+\/)?([\w.~-]+))\/-\/([\w.~-]+)-(\d+\.\d+\.\d+(?:-[\w.-]+)?)\.tgz$/;
+
+/** A version and not a tag, a range or an address */
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
+
+const PACKAGE = /^(?:@[\w.~-]+\/)?[\w.~-]+$/;
+
+/** The name a package is installed under */
+export function getPackageName(path: string): string {
+  return path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
+}
+
+/**
+ * Reads what will be downloaded from the address, which is what npm goes by; the names beside it are only labels.
+ *
+ * @returns Null when it isn't exactly an address of a version in the public registry
+ */
+export function getRegistryPackage(path: string, { name, version, resolved }: LockedEntry): { name: string; version: string } | null {
+  if (!resolved) {
+    // npm can leave addresses out (omit-lockfile-registry-resolved)
+    const found = name ?? getPackageName(path);
+    return PACKAGE.test(found) && EXACT_VERSION.test(version ?? "") ? { name: found, version: version! } : null;
+  }
+  if (!URL.canParse(resolved)) return null;
+
+  const { origin, username, pathname, search, hash } = new URL(resolved);
+  const [, wanted, last, file, found] = TARBALL.exec(pathname.replace(/%2f/gi, "/")) ?? [];
+  return origin === NPM_REGISTRY_URL && !username && !search && !hash && wanted && file === last ? { name: wanted, version: found } : null;
 }

@@ -77,7 +77,7 @@ export class NpqWorkflowOrchestrator {
     let result: ReturnType<NPQRunner["checkCapturingOutput"]>;
     try {
       result = this.runner.checkCapturingOutput(packageSpec);
-      const gap = await findOsvGap();
+      const gap = await findOsvGap(packageSpec, result.outputLines);
       if (gap) result = { ...result, passed: false, outputLines: [...result.outputLines, gap] };
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);

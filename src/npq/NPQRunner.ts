@@ -57,7 +57,7 @@ export class NPQRunner {
       if (/^(?:ERROR|WARNING|NOT EVALUATED): /.test(line)) {
         findings.push(line);
         isInside = true;
-      } else if (/^(?:Summary:$|--- Package: )/.test(line)) {
+      } else if (/^(?:Summary:$|--- Package: |SUGGESTION:)/i.test(line)) {
         isInside = false;
       } else if (isInside) {
         findings[findings.length - 1] += `\n${line}`;
