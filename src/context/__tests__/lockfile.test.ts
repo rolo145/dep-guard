@@ -1,5 +1,5 @@
 import fs from "fs";
-import { join } from "path";
+import { join, relative } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLockedVersion, readLockfile } from "../lockfile";
 
@@ -7,7 +7,7 @@ const { npm } = vi.hoisted(() => ({ npm: { root: "" } }));
 vi.mock("../../utils/command", () => ({ runWithOutput: () => ({ success: Boolean(npm.root), output: npm.root }) }));
 
 const give = (files: Record<string, string>): void => {
-  const at = (path: unknown): string | undefined => files[String(path).replace(`${npm.root}/`, "")];
+  const at = (path: unknown): string | undefined => files[relative(npm.root, String(path)).replaceAll("\\", "/")];
   vi.spyOn(fs, "existsSync").mockImplementation((path) => at(path) !== undefined);
   vi.spyOn(fs, "readFileSync").mockImplementation((path) => at(path)!);
 };
@@ -31,7 +31,7 @@ describe("readLockfile()", () => {
 
   it("finds the one of the whole project from a workspace, where a package can have its own version", () => {
     npm.root = join(process.cwd(), "..", "..");
-    const here = process.cwd().slice(npm.root.length + 1);
+    const here = relative(npm.root, process.cwd()).replaceAll("\\", "/");
     const packages = { "node_modules/vue": { version: "1.0.0" }, [`${here}/node_modules/vue`]: { version: "3.0.0" }, "node_modules/vite": { version: "8.0.0" } };
     give({ "package-lock.json": JSON.stringify({ packages }) });
 
