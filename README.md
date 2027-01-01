@@ -5,7 +5,7 @@ dep-guard provides secure workflows for installing, updating, and adding npm dep
 
 > dep-guard is intentionally opinionated: it favors security and explicit decisions over speed and convenience.
 
-This is a **stable (1.3.0)** release. Commands and flags are considered stable across 1.x versions.
+This is a **stable (2.0.0)** release. Commands and flags are considered stable across 2.x versions.
 
 ---
 
@@ -268,6 +268,7 @@ A project's `.npmrc` can name another registry, a proxy or a program to run, and
 - A dependency can ask for a package under another name. While it isn't in the lockfile, scfw looks for the made-up name
 - A package from a URL or git that only a dependency asks for, and nobody was asked about, is refused by npm (`EALLOWREMOTE`, `EALLOWGIT`)
 - `dep-guard-allowlist.json` belongs to the project, so look through it in a project you don't know
+- `npm audit` reports moderate advisories for dep-guard itself, in `glob` and `minimatch`. They come with npq through npm's own libraries, which don't allow the fixed versions yet, and are about slow or wrong matching of file names
 - Run dep-guard from a global install: with `npx` the project or its packages can influence what runs
 
 ### Why a Safety Buffer?

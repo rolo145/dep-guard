@@ -1,4 +1,12 @@
-## [Unreleased]
+## [2.0.0] - 2027-01-01
+
+### Breaking
+
+- Unknown options, and words that are not options for `install`, `update` and `quality`, end with an error. They were ignored
+- `npq`, `scfw` and `update --dry-run` fail when something can't be checked: settings in the project's `.npmrc`, and for `scfw` also workspaces, `npm-shrinkwrap.json`, local files and some aliases. Add `--allow-unchecked` in a project you trust
+- `install`, `update` and `add` ask more questions, all with No as the default
+- Allowlist patterns that say nothing of their own before the first `*`, or would cover vulnerabilities or malware, no longer match
+- scfw and npm are not taken from `node_modules/.bin`, so scfw has to be installed for the user or the system
 
 ### Security
 
@@ -6,7 +14,6 @@
 - `update` no longer offers a version older than the one in `package.json` or the lockfile, for example the vulnerable one before a security fix taken early
 - `update` leaves out a package whose age it can't find out because the registry didn't answer. It used to offer the newest version as a safe one. `--dry-run --json` names them in the new `notChecked`
 - `--days=30` works; it was ignored and the default of 7 days applied. Unknown options are refused, so a mistyped `--dry-run` doesn't start the real update, and `--days` takes whole numbers only
-
 - dep-guard finds out whether scfw really sees what would be installed. With a local file, a private registry, workspaces or `npm-shrinkwrap.json` scfw checked nothing and installed, and dep-guard called it a success. Now it asks, and `dep-guard scfw` fails unless it gets `--allow-unchecked`
 - Settings in the project's `.npmrc` that are not known to be harmless, such as another registry, a proxy or a program, are listed before npm is started, and need a Yes or `--allow-unchecked`
 - A package installed under another name (`npm:` alias) is looked up under its real one, which scfw doesn't do
@@ -26,6 +33,8 @@
 - Cancelling after an install has run no longer says that nothing changed
 - `add`: "Move to dependencies" moves a dev dependency, and a plain update leaves it where it is
 - `add`: "Continue anyway" installs the version that is too new; npm refused it every time
+
+[2.0.0]: https://github.com/rolo145/dep-guard/compare/v1.3.0...v2.0.0
 
 ---
 
