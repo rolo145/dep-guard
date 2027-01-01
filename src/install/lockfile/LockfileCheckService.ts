@@ -28,17 +28,7 @@ export class LockfileCheckService {
    * @returns Whether all of them respect the safety buffer
    */
   async areAgesFine(onlyMissing: boolean = false): Promise<boolean> {
-    const spinner = this.confirmation.showCheckingAges();
-    try {
-      const ages = await this.ages.check(onlyMissing);
-      spinner.stop();
-      // Without a lockfile and node_modules npm looks everything up, and --before applies
-      return ages ? this.confirmation.showAges(ages) : true;
-    } catch (error) {
-      spinner.stop();
-      this.confirmation.showAgesNotChecked(error instanceof Error ? error.message : String(error));
-      return false;
-    }
+    return await this.look(onlyMissing) === "fine";
   }
 
   /**
@@ -47,6 +37,21 @@ export class LockfileCheckService {
    * @returns Whether to go on
    */
   async allowOthers(): Promise<boolean> {
-    return await this.areAgesFine(true) || this.confirmation.confirmOthers();
+    const result = await this.look(true);
+    return result === "fine" || this.confirmation.confirmOthers(result === "not_checked");
+  }
+
+  private async look(onlyMissing: boolean): Promise<"fine" | "not_fine" | "not_checked"> {
+    const spinner = this.confirmation.showCheckingAges();
+    try {
+      const ages = await this.ages.check(onlyMissing);
+      spinner.stop();
+      // Without a lockfile and node_modules npm looks everything up, and --before applies
+      return !ages || this.confirmation.showAges(ages) ? "fine" : "not_fine";
+    } catch (error) {
+      spinner.stop();
+      this.confirmation.showAgesNotChecked(error instanceof Error ? error.message : String(error));
+      return "not_checked";
+    }
   }
 }

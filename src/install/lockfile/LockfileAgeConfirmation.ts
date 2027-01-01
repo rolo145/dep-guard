@@ -70,12 +70,13 @@ export class LockfileAgeConfirmation {
   /**
    * Asks whether to install something although the lockfile would bring versions that are not fine
    *
+   * @param isUnchecked - Whether nothing could be checked, so there is nothing to name
    * @returns True if the user wants to go on
    */
-  async confirmOthers(): Promise<boolean> {
+  async confirmOthers(isUnchecked: boolean = false): Promise<boolean> {
     return withCancellationHandling(() =>
       confirm({
-        message: "They would be installed too. Go on?",
+        message: isUnchecked ? "Go on without the check?" : "They would be installed too. Go on?",
         default: false,
       }),
     );

@@ -7,7 +7,7 @@
  * @module install/lockfile/LockfileAgeService
  */
 import type { IExecutionContext } from "../../context/IExecutionContext";
-import { isForElsewhere, isInstalled, type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
+import { findLeftOut, isInstalled, type LockedEntry, type Lockfile, readLockfile } from "../../context/lockfile";
 import { NPM_REGISTRY_URL, MAX_CONCURRENT_LOOKUPS, REGISTRY_TIMEOUT_MS } from "../../constants/network";
 import { getPackageUrl } from "../../ncu/registry";
 
@@ -33,6 +33,11 @@ const SHORT_METADATA = { accept: "application/vnd.npm.install-v1+json" };
 
 /** The address of a published version, which nothing may follow: "/@vue/reactivity/-/reactivity-3.5.0.tgz" */
 const TARBALL = /^\/((?:@[\w.~-]+\/)?([\w.~-]+))\/-\/([\w.~-]+)-(\d+\.\d+\.\d+(?:-[\w.-]+)?)\.tgz$/;
+
+/** A version and not a tag, a range or an address */
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
+
+const PACKAGE = /^(?:@[\w.~-]+\/)?[\w.~-]+$/;
 
 /** After this many packages without an answer the rest isn't asked for */
 const MAX_FAILURES = 10;
@@ -62,17 +67,18 @@ export class LockfileAgeService {
     if (!lockfile) return null;
 
     const { packages } = lockfile;
+    const leftOut = onlyMissing ? findLeftOut(lockfile) : new Set<string>();
     const byName = new Map<string, Set<string>>();
     const elsewhere = new Map<string, Set<string>>();
     Object.entries(packages).forEach(([path, entry]) => {
       // Folders of this project, and what comes inside another package and is as old as that one
       if (!path.includes("node_modules/") || entry.link || this.isBundled(path, packages)) return;
 
-      if (onlyMissing && (isForElsewhere(entry) || isInstalled(lockfile, path))) return;
+      if (onlyMissing && (leftOut.has(path) || isInstalled(lockfile, path))) return;
 
       const locked = this.getLockedVersion(path, entry);
       if (!locked) {
-        const source = this.getSource(entry.resolved!);
+        const source = this.getSource(entry.resolved ?? entry.version ?? "an unknown place");
         elsewhere.set(source, (elsewhere.get(source) ?? new Set()).add(this.getName(path)));
         return;
       }
@@ -132,7 +138,8 @@ export class LockfileAgeService {
   private getLockedVersion(path: string, { name, version, resolved }: LockedEntry): LockedVersion | null {
     if (!resolved) {
       // npm can leave addresses out (omit-lockfile-registry-resolved)
-      return { name: name ?? this.getName(path), version: version ?? "" };
+      const found = name ?? this.getName(path);
+      return PACKAGE.test(found) && EXACT_VERSION.test(version ?? "") ? { name: found, version: version! } : null;
     }
     if (!URL.canParse(resolved)) return null;
 

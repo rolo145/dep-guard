@@ -27,6 +27,9 @@ const mockRegistryInstance = {
   notChecked: [] as string[],
 };
 
+const { npm } = vi.hoisted(() => ({ npm: { hasSetting: vi.fn(() => false), ask: vi.fn() } }));
+vi.mock("../../utils/npm", () => ({ hasNpmSetting: npm.hasSetting, askNpm: npm.ask }));
+
 vi.mock("../NCURunner", () => ({
   NCURunner: class {
     loadUpdates = mockRunnerInstance.loadUpdates;
@@ -262,6 +265,24 @@ describe("NCUService", () => {
       mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set() });
 
       await expect(service.loadUpdates()).rejects.toThrow("The npm registry didn't answer");
+    });
+
+    it("expects none for tags and wildcards, which npm-check-updates leaves out", async () => {
+      Object.assign(mockContext, { allDependencies: { vue: "latest", vite: "*", nuxt: "next", typescript: "ts5.0", react: "x" } });
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set() });
+
+      expect(await service.loadUpdates()).toStrictEqual({});
+      expect(service.notChecked).toStrictEqual([]);
+    });
+
+    it("doesn't blame the registry for what npm's min-release-age holds back", async () => {
+      npm.hasSetting.mockReturnValueOnce(true);
+      npm.ask.mockImplementation((args: string[]) => args[1] === "vue" ? "3.5.0" : null);
+      mockRunnerInstance.loadUpdates.mockResolvedValue({ updates: {}, answered: new Set() });
+
+      await service.loadUpdates();
+
+      expect(service.notChecked).toStrictEqual(["lodash"]);
     });
 
     it("is quiet when everything was answered, or there was nothing to ask for", async () => {

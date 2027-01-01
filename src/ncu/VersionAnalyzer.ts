@@ -56,6 +56,15 @@ export class VersionAnalyzer {
   }
 
   /**
+   * Checks if a registry spec names a version, so it can be older than the newest one
+   *
+   * "*", "latest" and other tags don't, and npm-check-updates says nothing about them.
+   */
+  static hasVersion(spec: string): boolean {
+    return /^[\sv=^~<>]*\d/.test(spec);
+  }
+
+  /**
    * Checks if a version string is a stable release (major.minor.patch only)
    *
    * Excludes prerelease versions like:

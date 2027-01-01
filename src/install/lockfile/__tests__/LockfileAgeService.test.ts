@@ -187,4 +187,12 @@ describe("LockfileAgeService", () => {
     expect((await service.check(true))!.tooNew).toStrictEqual([{ spec: "vite@8.0.0", publishedAt: NEW }]);
     expect((await service.check())!.tooNew).toHaveLength(3);
   });
+
+  it.each(["https://evil.example.com/vue.tgz", "latest", "", "^3.5.0"])("doesn't take %j for a version when there is no address", async (version) => {
+    registry.set("vue", { "3.5.0": OLD });
+    state.packages = { "node_modules/vue": { version } };
+
+    expect(await service.check()).toMatchObject({ checked: 0, unknown: [] });
+    expect(Object.values((await service.check())!.elsewhere)).toStrictEqual([["vue"]]);
+  });
 });

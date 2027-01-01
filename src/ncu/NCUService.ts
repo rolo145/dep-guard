@@ -7,6 +7,8 @@ import { NCUConfirmation } from "./NCUConfirmation";
 import { NCURegistryService } from "./NCURegistryService";
 import { NCURunner } from "./NCURunner";
 import { CLIError } from "../errors";
+import { REGISTRY_TIMEOUT_MS } from "../constants/network";
+import { askNpm, hasNpmSetting } from "../utils/npm";
 
 export interface NCUGroupingResult {
   grouped: GroupedUpdates;
@@ -32,14 +34,30 @@ export class NCUService {
     const { updates, answered } = await this.runner.loadUpdates();
     spinner.stop();
 
-    const asked = Object.entries(this.context.allDependencies).filter(([, spec]) => VersionAnalyzer.isRegistrySpec(spec)).map(([name]) => name);
-    this.unanswered = asked.filter((name) => !answered.has(name));
+    const asked = Object.entries(this.context.allDependencies).filter(([, spec]) => VersionAnalyzer.isRegistrySpec(spec) && VersionAnalyzer.hasVersion(spec)).map(([name]) => name);
+    this.unanswered = this.leaveOutHeldBack(asked.filter((name) => !answered.has(name)));
     if (asked.length && this.unanswered.length === asked.length) {
       throw new CLIError("The npm registry didn't answer, so it isn't known whether there are updates");
     }
     if (this.unanswered.length) this.confirmation.showUnanswered(this.unanswered);
 
     return this.leaveOutOtherSources(updates);
+  }
+
+  /**
+   * With npm's own min-release-age npm-check-updates says nothing about a package whose version is younger than that.
+   * It is not a failure, so those the registry does answer about are left out.
+   */
+  private leaveOutHeldBack(names: string[]): string[] {
+    if (!names.length || !hasNpmSetting(["min-release-age"])) return names;
+
+    const limits = ["--fetch-retries=0", `--fetch-timeout=${REGISTRY_TIMEOUT_MS}`];
+    let failures = 0;
+    return names.filter((name) => {
+      const isAnswered = failures < 2 && askNpm(["view", name, "version", ...limits]) !== null;
+      if (!isAnswered) failures += 1;
+      return !isAnswered;
+    });
   }
 
   /** Only what the registry has under the dependency's own name can be looked up and installed by that name. */

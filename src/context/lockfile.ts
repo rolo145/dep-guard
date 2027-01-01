@@ -6,9 +6,9 @@
  * @module context/lockfile
  */
 import fs from "fs";
-import { join, relative } from "path";
+import { isAbsolute, join, relative } from "path";
 import { FILES } from "../constants/files";
-import { runWithOutput } from "../utils/command";
+import { askNpm, hasNpmSetting } from "../utils/npm";
 
 /** One package in the lockfile, as npm writes it */
 export interface LockedEntry {
@@ -21,6 +21,10 @@ export interface LockedEntry {
   optional?: boolean;
   os?: string[];
   cpu?: string[];
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
   /** A folder of this project */
   link?: boolean;
   /** Packages that come inside this one */
@@ -40,14 +44,14 @@ export interface Lockfile {
 
 /**
  * Finds the folder npm works in. In a workspace it is the one of the whole project.
+ *
+ * @throws Error when npm doesn't name a folder this one is in: looking elsewhere would find no lockfile and look fine
  */
 function findRoot(): string {
-  try {
-    const { success, output } = runWithOutput("npm", ["prefix"]);
-    return success ? output.split("\n").at(-1)!.trim() : process.cwd();
-  } catch {
-    return process.cwd();
-  }
+  const root = askNpm(["prefix"]);
+  const here = root && isAbsolute(root) ? relative(root, process.cwd()) : "..";
+  if (!root || here.startsWith("..") || isAbsolute(here)) throw new Error("npm didn't say which folder the project is in");
+  return root;
 }
 
 /**
@@ -94,17 +98,25 @@ export function readLockfile(): Lockfile | null {
   return { packages: readPackages(root, file), installed: readInstalled(root), root, here: relative(root, process.cwd()).replaceAll("\\", "/") };
 }
 
+/** A git address with the whole commit; a branch could be something else tomorrow */
+const COMMIT = /^git.*#[\da-f]{40}$/;
+
 /**
  * Checks if a locked package is in node_modules already, so npm brings nothing new for it
  *
  * The list in node_modules is only a file and can say anything, so the package has to be there too, and the contents
- * have to be pinned by a checksum or a commit.
+ * have to be pinned by a checksum or a commit, or to come inside a package that is.
  */
-export function isInstalled({ packages, installed, root }: Lockfile, path: string): boolean {
+export function isInstalled(lockfile: Lockfile, path: string): boolean {
+  const { packages, installed, root } = lockfile;
   const { version, resolved, integrity } = packages[path];
   const there = installed[path];
-  const isPinned = Boolean(integrity) || Boolean(resolved?.startsWith("git"));
-  if (!isPinned || there?.version !== version || there?.resolved !== resolved || there?.integrity !== integrity) return false;
+  if (!there || there.version !== version || there.resolved !== resolved || there.integrity !== integrity) return false;
+
+  const above = path.slice(0, path.lastIndexOf("/node_modules/"));
+  const isPinned = Boolean(integrity) || COMMIT.test(resolved ?? "") ||
+    (!resolved && path.includes("/node_modules/") && above.includes("node_modules/") && above in packages && isInstalled(lockfile, above));
+  if (!isPinned) return false;
 
   try {
     const found = JSON.parse(fs.readFileSync(join(root, path, FILES.PACKAGE_JSON), "utf8")) as LockedEntry;
@@ -115,9 +127,9 @@ export function isInstalled({ packages, installed, root }: Lockfile, path: strin
 }
 
 /**
- * Checks if npm leaves a package out on this computer: an optional one made for another system
+ * Checks if a package is optional and made for another system than this one
  */
-export function isForElsewhere({ optional, os, cpu }: LockedEntry): boolean {
+function isForOtherSystem({ optional, os, cpu }: LockedEntry): boolean {
   const fits = (list: string[] | undefined, mine: string): boolean => {
     if (!list?.length || list.includes("any")) return true;
     if (list.includes(`!${mine}`)) return false;
@@ -127,9 +139,36 @@ export function isForElsewhere({ optional, os, cpu }: LockedEntry): boolean {
 }
 
 /**
+ * Finds what npm leaves out on this computer: optional packages for another system, and what only those need
+ *
+ * @returns Paths of the packages; none when settings make npm install for another system or regardless of it
+ */
+export function findLeftOut({ packages }: Lockfile): Set<string> {
+  const leftOut = new Set(Object.keys(packages).filter((path) => isForOtherSystem(packages[path])));
+  if (!leftOut.size || hasNpmSetting(["os", "cpu", "libc", "force"])) return new Set();
+
+  const needs = (path: string): string[] => {
+    const { dependencies, devDependencies, optionalDependencies, peerDependencies } = packages[path];
+    return Object.keys({ ...dependencies, ...devDependencies, ...optionalDependencies, ...peerDependencies });
+  };
+  const waiting = Object.keys(packages).filter((path) => packages[path].optional && !leftOut.has(path));
+
+  for (let isDone = false; !isDone;) {
+    const needed = new Set(Object.keys(packages).filter((path) => !leftOut.has(path)).flatMap(needs));
+    const more = waiting.filter((path) => !leftOut.has(path) && (
+      [...leftOut].some((other) => path.startsWith(`${other}/`)) ||
+      !needed.has(path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length))
+    ));
+    more.forEach((path) => leftOut.add(path));
+    isDone = more.length === 0;
+  }
+  return leftOut;
+}
+
+/**
  * Finds the version of a dependency of this folder
  */
 export function getLockedVersion({ packages, here }: Lockfile, name: string): string | undefined {
-  const own = here && !here.startsWith("..") ? packages[`${here}/node_modules/${name}`] : undefined;
+  const own = here ? packages[`${here}/node_modules/${name}`] : undefined;
   return (own ?? packages[`node_modules/${name}`])?.version;
 }

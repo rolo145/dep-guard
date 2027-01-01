@@ -37,6 +37,8 @@ vi.mock("../../../install/lockfile/LockfileCheckService", () => ({
   },
 }));
 
+import { PackageJsonReader } from "../../../context/PackageJsonReader";
+import { logger } from "../../../logger";
 import { SCFWRunner } from "../../../install/scfw/SCFWRunner";
 import { NpmInstallRunner } from "../../../install/npm/NpmInstallRunner";
 import { CIInstallService } from "../../../install/ci/CIInstallService";
@@ -314,5 +316,17 @@ describe("AddInstallPackageStep", () => {
 
     expect(result).toStrictEqual({ success: false, cancelReason: "Nothing was installed" });
     expect(mockSCFWRunner.installSingle).not.toHaveBeenCalled();
+  });
+
+  it("says where the package really is", async () => {
+    mockSCFWRunner.installSingle.mockReturnValue({ success: true });
+    mockCIInstall.run.mockResolvedValue(true);
+    vi.spyOn(PackageJsonReader.prototype, "findPlace").mockReturnValue("optionalDependencies");
+
+    await new AddInstallPackageStep(mockContext, false).execute({
+      name: "ms", version: "2.1.3", wasSpecified: true, saveDev: false, existing: { exists: false }, npqPassed: true, userConfirmed: true,
+    });
+
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("optionalDependencies"));
   });
 });

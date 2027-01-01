@@ -54,3 +54,14 @@ it("before installing something else looks only at what is missing, and asks onl
   ui.confirmOthers.mockResolvedValue(true);
   expect(await service.allowOthers()).toBeTruthy();
 });
+
+it("says it differently when nothing could be checked", async () => {
+  check.mockRejectedValue(new Error("no lockfile"));
+  await service.allowOthers();
+  expect(ui.confirmOthers).toHaveBeenLastCalledWith(true);
+
+  check.mockResolvedValue({});
+  ui.showAges.mockReturnValue(false);
+  await service.allowOthers();
+  expect(ui.confirmOthers).toHaveBeenLastCalledWith(false);
+});

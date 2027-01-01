@@ -299,6 +299,16 @@ describe("AddWorkflowOrchestrator", () => {
     });
   });
 
+  it("doesn't call it a failure when the user refuses what the lockfile brings along", async () => {
+    const found = { name: "vue", version: "3.2.0", wasSpecified: false };
+    mockResolveStep.execute.mockResolvedValue({ success: true, package: found });
+    mockCheckExistingStep.execute.mockResolvedValue({ shouldProceed: true, package: found });
+    mockSecurityStep.execute.mockResolvedValue({ confirmed: true, package: found });
+    mockInstallStep.execute.mockResolvedValue({ success: false, cancelReason: "Nothing was installed" });
+
+    expect(await new AddWorkflowOrchestrator(options).execute()).toMatchObject({ success: false, exitCode: 0, errorMessage: "Nothing was installed" });
+  });
+
   describe("execute() - installation failure", () => {
     it("exits when installation fails", async () => {
       mockResolveStep.execute.mockResolvedValue({
