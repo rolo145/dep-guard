@@ -134,27 +134,20 @@ describe("readLockfile()", () => {
       [{ os: ["!amiga"] }, false],
       [{}, false],
     ])("knows whether an optional package is for another computer: %j", (entry, isOther) => {
-      const root = { optionalDependencies: { p: "1.0.0" } };
-
-      expect(find({ "": root, "node_modules/p": { ...entry, optional: true } })).toHaveLength(isOther ? 1 : 0);
+      expect(find({ "node_modules/p": { ...entry, optional: true } })).toHaveLength(isOther ? 1 : 0);
       // npm refuses one that is not optional, instead of leaving it out
-      expect(find({ "": root, "node_modules/p": entry })).toHaveLength(0);
+      expect(find({ "node_modules/p": entry })).toHaveLength(0);
     });
 
-    it("leaves out what only such a package needs, and keeps what something else needs too", () => {
+    it("leaves out what is inside such a package, but nothing another package could use", () => {
       const packages = {
-        "": { dependencies: { vite: "8.0.0" } },
-        "node_modules/vite": { optionalDependencies: { amiga: "1.0.0" }, dependencies: { shared: "1.0.0" } },
-        "node_modules/amiga": { optional: true, os: ["amiga"], dependencies: { only: "1.0.0", shared: "1.0.0" } },
-        "node_modules/amiga/node_modules/shared": { optional: true },
-        "node_modules/only": { optional: true, dependencies: { deeper: "1.0.0" } },
-        "node_modules/deeper": { optional: true },
+        "node_modules/amiga": { optional: true, os: ["amiga"] },
+        "node_modules/amiga/node_modules/inner": { optional: true },
+        "node_modules/amiga-tools": { optional: true },
         "node_modules/shared": { optional: true },
       };
 
-      expect(find(packages).sort()).toStrictEqual([
-        "node_modules/amiga", "node_modules/amiga/node_modules/shared", "node_modules/deeper", "node_modules/only",
-      ]);
+      expect(find(packages)).toStrictEqual(["node_modules/amiga", "node_modules/amiga/node_modules/inner"]);
     });
 
     it("leaves out nothing when npm is set to install for another system or by force", () => {

@@ -21,10 +21,6 @@ export interface LockedEntry {
   optional?: boolean;
   os?: string[];
   cpu?: string[];
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  optionalDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
   /** A folder of this project */
   link?: boolean;
   /** Packages that come inside this one */
@@ -139,30 +135,17 @@ function isForOtherSystem({ optional, os, cpu }: LockedEntry): boolean {
 }
 
 /**
- * Finds what npm leaves out on this computer: optional packages for another system, and what only those need
+ * Finds what npm leaves out on this computer: optional packages for another system, and what is inside them
+ *
+ * Not what only they need elsewhere in the tree: a package that is just being added could need it too.
  *
  * @returns Paths of the packages; none when settings make npm install for another system or regardless of it
  */
 export function findLeftOut({ packages }: Lockfile): Set<string> {
-  const leftOut = new Set(Object.keys(packages).filter((path) => isForOtherSystem(packages[path])));
-  if (!leftOut.size || hasNpmSetting(["os", "cpu", "libc", "force"])) return new Set();
+  const others = Object.keys(packages).filter((path) => isForOtherSystem(packages[path]));
+  if (!others.length || hasNpmSetting(["os", "cpu", "libc", "force"])) return new Set();
 
-  const needs = (path: string): string[] => {
-    const { dependencies, devDependencies, optionalDependencies, peerDependencies } = packages[path];
-    return Object.keys({ ...dependencies, ...devDependencies, ...optionalDependencies, ...peerDependencies });
-  };
-  const waiting = Object.keys(packages).filter((path) => packages[path].optional && !leftOut.has(path));
-
-  for (let isDone = false; !isDone;) {
-    const needed = new Set(Object.keys(packages).filter((path) => !leftOut.has(path)).flatMap(needs));
-    const more = waiting.filter((path) => !leftOut.has(path) && (
-      [...leftOut].some((other) => path.startsWith(`${other}/`)) ||
-      !needed.has(path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length))
-    ));
-    more.forEach((path) => leftOut.add(path));
-    isDone = more.length === 0;
-  }
-  return leftOut;
+  return new Set(Object.keys(packages).filter((path) => others.some((other) => path === other || path.startsWith(`${other}/`))));
 }
 
 /**
